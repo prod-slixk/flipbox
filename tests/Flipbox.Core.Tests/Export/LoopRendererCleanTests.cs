@@ -43,6 +43,48 @@ public class LoopRendererCleanTests
     }
 
     [Fact]
+    public void Clean_PeakLandsAtCeiling()
+    {
+        var r = LoopRenderer.Render(HotNoise(50), Req(), null);
+        Assert.True(r.Gain < 1);
+        Assert.Equal(Math.Pow(10, -1 / 20.0), r.Audio.Channels.SelectMany(c => c).Max(Math.Abs), 1e-5);
+    }
+
+    [Fact]
+    public void Clean_SeamCrossfadeIsEqualPower()
+    {
+        var src = HotNoise(50);
+        var req = Req();
+        var r = LoopRenderer.Render(src, req, null);
+        int s = (int)Math.Round(req.Grid.BarStartSec(5) * 44100);
+        int e = s + r.Audio.Length, xf = r.CrossfadeSamples;
+        float g = (float)r.Gain;
+        for (int c = 0; c < 2; c++)
+        {
+            Assert.Equal(src.Channels[c][e] * g, r.Audio.Channels[c][0], 6);
+            foreach (int i in new[] { 1, 100, xf / 2, xf - 1 })
+            {
+                double t = (double)i / xf;
+                double expected = g * (src.Channels[c][s + i] * Math.Sin(t * Math.PI / 2)
+                                       + src.Channels[c][e + i] * Math.Cos(t * Math.PI / 2));
+                Assert.Equal(expected, r.Audio.Channels[c][i], 6);
+            }
+        }
+    }
+
+    [Fact]
+    public void Clean_SourceEndsAtLoopEnd_NoCrossfade()
+    {
+        var req = Req();
+        int s = (int)Math.Round(req.Grid.BarStartSec(5) * 44100);
+        var src = HotNoise(50).Slice(0, s + 579945);
+        var r = LoopRenderer.Render(src, req, null);
+        Assert.Equal(0, r.CrossfadeSamples);
+        Assert.Equal(579945, r.Audio.Length);
+        Assert.Equal(src.Channels[0][s] * (float)r.Gain, r.Audio.Channels[0][0], 6);
+    }
+
+    [Fact]
     public void Clean_RawIsUnprocessedRegion()
     {
         var src = HotNoise(50);

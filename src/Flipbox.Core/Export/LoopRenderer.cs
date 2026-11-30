@@ -43,8 +43,10 @@ public static class LoopRenderer
             faded[c] = o;
         }
         var fadedClip = new AudioClip(faded, sr);
-        // One factor covers the crossfaded loop and the raw region, so chops cut from Raw stay below the ceiling too.
-        double gain = Gain.PeakNormalize(fadedClip, raw);
+        // Raw is deliberately excluded: the exported loop's peak must land at the ceiling, and a louder sample
+        // that only exists in Raw (e.g. a transient replaced by the crossfade) would leave it quieter.
+        // Chops compute their own factor from Raw.
+        double gain = Gain.PeakNormalize(fadedClip);
         float g = (float)gain;
         foreach (var ch in faded)
             for (int i = 0; i < ch.Length; i++) ch[i] *= g;
