@@ -29,10 +29,11 @@ public static class TempoEstimator
         return list;
     }
 
-    /// <summary>Mean envelope value at phase + k*period (linear interpolation).</summary>
+    /// <summary>Mean envelope value at phase + k*period within [startFrame, endFrame); a phase before startFrame is advanced to the first beat inside the window.</summary>
     public static double GridScore(OnsetEnvelope env, double bpm, double phaseFrame, int startFrame, int endFrame)
     {
         double period = env.FramesPerSecond * 60 / bpm;
+        if (phaseFrame < startFrame) phaseFrame += Math.Ceiling((startFrame - phaseFrame) / period) * period;
         return Grid(env, period, phaseFrame, Math.Min(endFrame, env.Values.Length));
     }
 
