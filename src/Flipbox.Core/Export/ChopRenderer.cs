@@ -1,0 +1,159 @@
+using Flipbox.Core.Analysis;
+using Flipbox.Core.Audio;
+
+namespace Flipbox.Core.Export;
+
+public enum ChopMode { Beat, Bar, Transient }
+
+/// <summary>Slices a rendered loop (its <see cref="RenderedLoop.Raw"/>, before seam crossfade and gain) into one-shot chops.</summary>
+public static class ChopRenderer
+{
+    private const double FadeInSec = 0.002;
+    private const double FadeOutSec = 0.005;
+    private const double MinChopSec = 0.010;
+    private const double MinOnsetGapSec = 0.060;
+    private const double ZeroCrossSearchSec = 0.002;
+    private const double ThresholdStdFactor = 1.5;
+    private const double LocalWindowSec = 0.5;
+    private const double RefineBackSec = 0.010;
+    private const double RefineForwardSec = 0.030;
+    private const float RefineFraction = 0.1f;
+    private const double PreRollSec = 0.001;
+
+    public static IReadOnlyList<AudioClip> Render(RenderedLoop loop, int beatsPerBar, ChopMode mode)
+    {
+        var raw = loop.Raw.ToStereo();
+        int sr = raw.SampleRate;
+        int n = raw.Length;
+
+        var cuts = mode switch
+        {
+            ChopMode.Beat => GridCuts(loop.OutputBeatSec, sr, n),
+            ChopMode.Bar => GridCuts(loop.OutputBeatSec * beatsPerBar, sr, n),
+            _ => TransientCuts(raw, sr),
+        };
+
+        int minLen = (int)Math.Ceiling(MinChopSec * sr);
+        var chops = new List<AudioClip>();
+        for (int i = 0; i < cuts.Count; i++)
+        {
+            int start = cuts[i];
+            int end = i + 1 < cuts.Count ? cuts[i + 1] : n;
+            int len = end - start;
+            if (len <= 0) continue;
+            if (mode != ChopMode.Transient && len < minLen && i == cuts.Count - 1) continue;
+            chops.Add(ApplyFades(raw.Slice(start, len)));
+        }
+
+        double gain = Gain.PeakNormalize(chops.ToArray());
+        if (gain < 1)
+            foreach (var chop in chops)
+                foreach (var ch in chop.Channels)
+                    for (int i = 0; i < ch.Length; i++) ch[i] = (float)(ch[i] * gain);
+        return chops;
+    }
+
+    private static List<int> GridCuts(double stepSec, int sr, int n)
+    {
+        var cuts = new List<int>();
+        if (stepSec <= 0) return cuts;
+        for (int k = 0; ; k++)
+        {
+            int pos = (int)Math.Round(k * stepSec * sr);
+            if (pos >= n) break;
+            cuts.Add(pos);
+        }
+        return cuts;
+    }
+
+    private static List<int> TransientCuts(AudioClip raw, int sr)
+    {
+        var mono = raw.MixToMono();
+        var env = OnsetEnvelope.Compute(mono, sr);
+        var v = env.Values;
+        var cuts = new List<int>();
+        if (v.Length < 3) return cuts;
+
+        int w = (int)Math.Round(LocalWindowSec * env.FramesPerSecond);
+        var sum = new double[v.Length + 1];
+        var sumSq = new double[v.Length + 1];
+        for (int i = 0; i < v.Length; i++) { sum[i + 1] = sum[i] + v[i]; sumSq[i + 1] = sumSq[i] + (double)v[i] * v[i]; }
+
+        // Peaks above local mean + 1.5 std, at least 60 ms apart (the stronger of two close peaks wins).
+        int minGap = (int)Math.Ceiling(MinOnsetGapSec * env.FramesPerSecond);
+        var peaks = new List<int>();
+        for (int f = 0; f < v.Length - 1; f++)
+        {
+            if (v[f] <= 0 || (f > 0 && v[f] < v[f - 1]) || v[f] <= v[f + 1]) continue;
+            int lo = Math.Max(0, f - w), hi = Math.Min(v.Length - 1, f + w);
+            int cnt = hi - lo + 1;
+            double mean = (sum[hi + 1] - sum[lo]) / cnt;
+            double var = Math.Max(0, (sumSq[hi + 1] - sumSq[lo]) / cnt - mean * mean);
+            if (v[f] <= mean + ThresholdStdFactor * Math.Sqrt(var)) continue;
+            if (peaks.Count > 0 && f - peaks[^1] < minGap)
+            {
+                if (v[f] > v[peaks[^1]]) peaks[^1] = f;
+                continue;
+            }
+            peaks.Add(f);
+        }
+
+        int searchBack = (int)Math.Round(ZeroCrossSearchSec * sr);
+        foreach (int f in peaks)
+        {
+            // Frame 0 compares against nothing, so a peak there means the clip itself opens on a transient.
+            if (f == 0) { if (cuts.Count == 0) cuts.Add(0); continue; }
+            double sub = ParabolicOffset(v[f - 1], v[f], v[f + 1]);
+            double sec = env.FrameToSec(f + sub) + GridAnalyzer.OnsetBiasSec;
+            int onset = Math.Clamp((int)Math.Round(sec * sr), 0, mono.Length - 1);
+            onset = Math.Max(0, RefineOnset(mono, onset, sr) - (int)Math.Round(PreRollSec * sr));
+            int cut = onset;
+            for (int j = onset; j >= Math.Max(0, onset - searchBack); j--)
+            {
+                bool crossing = Math.Abs(mono[j]) < 1e-4f
+                    || (j > 0 && (mono[j - 1] < 0) != (mono[j] < 0) && mono[j - 1] != 0);
+                if (crossing) { cut = j; break; }
+            }
+            if (cuts.Count == 0 || cut > cuts[^1]) cuts.Add(cut);
+        }
+        return cuts;
+    }
+
+    /// <summary>The flux peak is quantised to the 256-sample hop; snap the estimate to the first sample in [-10 ms, +30 ms] that reaches 10% of that window's peak.</summary>
+    private static int RefineOnset(float[] mono, int estimate, int sr)
+    {
+        int back = (int)Math.Round(RefineBackSec * sr), fwd = (int)Math.Round(RefineForwardSec * sr);
+        int lo = Math.Max(0, estimate - back), hi = Math.Min(mono.Length - 1, estimate + fwd);
+        float peak = 0;
+        for (int i = lo; i <= hi; i++) peak = Math.Max(peak, Math.Abs(mono[i]));
+        if (peak <= 0) return estimate;
+        float thr = RefineFraction * peak;
+        for (int i = lo; i <= hi; i++)
+            if (Math.Abs(mono[i]) >= thr) return i;
+        return estimate;
+    }
+
+    private static double ParabolicOffset(float a, float b, float c)
+    {
+        double d = a - 2.0 * b + c;
+        return d >= 0 ? 0 : Math.Clamp(0.5 * (a - c) / d, -0.5, 0.5);
+    }
+
+    /// <summary>2 ms linear fade-in (first sample 0), 5 ms linear fade-out (last sample 0); both scaled down for chops under 7 ms.</summary>
+    private static AudioClip ApplyFades(AudioClip chop)
+    {
+        int sr = chop.SampleRate, len = chop.Length;
+        double fin = FadeInSec * sr, fout = FadeOutSec * sr;
+        double total = fin + fout;
+        if (len < total) { double s = len / total; fin *= s; fout *= s; }
+        int nIn = (int)Math.Floor(fin), nOut = (int)Math.Floor(fout);
+        foreach (var ch in chop.Channels)
+        {
+            for (int i = 0; i < nIn; i++) ch[i] *= (float)i / nIn;
+            for (int i = 0; i < nOut; i++) ch[len - nOut + i] *= (float)(nOut - 1 - i) / nOut;
+            ch[0] = 0f;
+            ch[len - 1] = 0f;
+        }
+        return chop;
+    }
+}
