@@ -13,6 +13,18 @@ public class BeatGridTests
         Assert.Equal(0.038, g.Nudged(10).FirstDownbeatSec, 6);
     }
 
+    [Theory]
+    [InlineData(109.5, 3, 0.028)] [InlineData(140, 4, 0.37)] [InlineData(95.37, 4, 0.11)]
+    public void BarAtAndBarCount_RoundTripExactBarStarts(double bpm, int bpb, double first)
+    {
+        var g = new BeatGrid(bpm, bpb, first);
+        for (int n = 1; n <= 300; n++)
+        {
+            Assert.Equal(n, g.BarAt(g.BarStartSec(n)));
+            Assert.Equal(n, g.BarCount(g.BarStartSec(n + 1)));
+        }
+    }
+
     [Fact]
     public void Nudged_BeforeZero_FoldsToEarliestDownbeatAtOrAfterZero()
     {

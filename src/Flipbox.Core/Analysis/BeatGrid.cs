@@ -13,11 +13,16 @@ public sealed record BeatGrid(double Bpm, int BeatsPerBar, double FirstDownbeatS
     public double BarStartSec(int bar) => FirstDownbeatSec + (bar - 1) * BarSec;
 
     /// <summary>Number of whole bars from bar 1 up to <paramref name="durationSec"/>.</summary>
-    public int BarCount(double durationSec) =>
-        Math.Max(0, (int)Math.Floor((durationSec - FirstDownbeatSec) / BarSec));
+    public int BarCount(double durationSec) => Math.Max(0, BarsBefore(durationSec));
 
     /// <summary>1-based bar containing <paramref name="sec"/> (0 or less before bar 1).</summary>
-    public int BarAt(double sec) => (int)Math.Floor((sec - FirstDownbeatSec) / BarSec) + 1;
+    public int BarAt(double sec) => BarsBefore(sec) + 1;
+
+    /// <summary>Whole bars from bar 1 to <paramref name="sec"/>. Snaps by 1e-9 bar before flooring so that
+    /// <c>BarStartSec(n)</c>, whose division comes back as n-1-epsilon, counts as the start of bar n.</summary>
+    private int BarsBefore(double sec) => (int)Math.Floor((sec - FirstDownbeatSec) / BarSec + BarSnap);
+
+    private const double BarSnap = 1e-9;
 
     public BeatGrid WithBpm(double bpm)
     {
