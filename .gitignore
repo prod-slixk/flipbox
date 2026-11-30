@@ -1,0 +1,9 @@
+bin/
+obj/
+.vs/
+*.user
+publish/
+loops/
+TestResults/
+.superpowers/
+.worktrees/
