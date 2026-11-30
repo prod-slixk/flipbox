@@ -17,7 +17,8 @@ public static class ChopRenderer
     private const double LocalWindowSec = 0.5;
     private const double RefineBackSec = 0.010;
     private const double RefineForwardSec = 0.030;
-    private const float RefineFraction = 0.1f;
+    private const double RefineRatio = 2.0;
+    private const double RefineFloorFraction = 0.02;
     private const double PreRollSec = 0.001;
 
     public static IReadOnlyList<AudioClip> Render(RenderedLoop loop, int beatsPerBar, ChopMode mode)
@@ -41,7 +42,7 @@ public static class ChopRenderer
             int end = i + 1 < cuts.Count ? cuts[i + 1] : n;
             int len = end - start;
             if (len <= 0) continue;
-            if (mode != ChopMode.Transient && len < minLen && i == cuts.Count - 1) continue;
+            if (len < minLen && i == cuts.Count - 1) continue;
             chops.Add(ApplyFades(raw.Slice(start, len)));
         }
 
@@ -71,21 +72,22 @@ public static class ChopRenderer
         var mono = raw.MixToMono();
         var env = OnsetEnvelope.Compute(mono, sr);
         var v = env.Values;
-        var cuts = new List<int>();
+        var cuts = new List<int> { 0 }; // the first chop always starts at the beginning of Raw
         if (v.Length < 3) return cuts;
 
         int w = (int)Math.Round(LocalWindowSec * env.FramesPerSecond);
         var sum = new double[v.Length + 1];
         var sumSq = new double[v.Length + 1];
-        for (int i = 0; i < v.Length; i++) { sum[i + 1] = sum[i] + v[i]; sumSq[i + 1] = sumSq[i] + (double)v[i] * v[i]; }
+        // Frame 0 is compared against a zero spectrum, so it is an outlier: excluded from statistics and peak search.
+        for (int i = 1; i < v.Length; i++) { sum[i + 1] = sum[i] + v[i]; sumSq[i + 1] = sumSq[i] + (double)v[i] * v[i]; }
 
         // Peaks above local mean + 1.5 std, at least 60 ms apart (the stronger of two close peaks wins).
         int minGap = (int)Math.Ceiling(MinOnsetGapSec * env.FramesPerSecond);
         var peaks = new List<int>();
-        for (int f = 0; f < v.Length - 1; f++)
+        for (int f = 1; f < v.Length - 1; f++)
         {
-            if (v[f] <= 0 || (f > 0 && v[f] < v[f - 1]) || v[f] <= v[f + 1]) continue;
-            int lo = Math.Max(0, f - w), hi = Math.Min(v.Length - 1, f + w);
+            if (v[f] <= 0 || v[f] < v[f - 1] || v[f] <= v[f + 1]) continue;
+            int lo = Math.Max(1, f - w), hi = Math.Min(v.Length - 1, f + w);
             int cnt = hi - lo + 1;
             double mean = (sum[hi + 1] - sum[lo]) / cnt;
             double var = Math.Max(0, (sumSq[hi + 1] - sumSq[lo]) / cnt - mean * mean);
@@ -101,8 +103,6 @@ public static class ChopRenderer
         int searchBack = (int)Math.Round(ZeroCrossSearchSec * sr);
         foreach (int f in peaks)
         {
-            // Frame 0 compares against nothing, so a peak there means the clip itself opens on a transient.
-            if (f == 0) { if (cuts.Count == 0) cuts.Add(0); continue; }
             double sub = ParabolicOffset(v[f - 1], v[f], v[f + 1]);
             double sec = env.FrameToSec(f + sub) + GridAnalyzer.OnsetBiasSec;
             int onset = Math.Clamp((int)Math.Round(sec * sr), 0, mono.Length - 1);
@@ -119,17 +119,26 @@ public static class ChopRenderer
         return cuts;
     }
 
-    /// <summary>The flux peak is quantised to the 256-sample hop; snap the estimate to the first sample in [-10 ms, +30 ms] that reaches 10% of that window's peak.</summary>
+    /// <summary>
+    /// The flux peak is quantised to the 256-sample hop. Snap the estimate to the first sample in [-10 ms, +30 ms]
+    /// where the mean |x| of the next 1 ms exceeds twice that of the preceding 4 ms (plus a small share of the window
+    /// peak, so silence before an onset still triggers). Relative to the pre-onset floor, so a sustained bed or the
+    /// previous hit's tail does not trigger it early. Falls back to the estimate.
+    /// </summary>
     private static int RefineOnset(float[] mono, int estimate, int sr)
     {
         int back = (int)Math.Round(RefineBackSec * sr), fwd = (int)Math.Round(RefineForwardSec * sr);
         int lo = Math.Max(0, estimate - back), hi = Math.Min(mono.Length - 1, estimate + fwd);
-        float peak = 0;
+        int after = Math.Max(1, (int)Math.Round(0.001 * sr)), before = Math.Max(1, (int)Math.Round(0.004 * sr));
+        var prefix = new double[mono.Length + 1];
+        for (int i = 0; i < mono.Length; i++) prefix[i + 1] = prefix[i] + Math.Abs(mono[i]);
+        double Mean(int a, int b) { a = Math.Max(0, a); b = Math.Min(mono.Length, b); return b > a ? (prefix[b] - prefix[a]) / (b - a) : 0; }
+        double peak = 0;
         for (int i = lo; i <= hi; i++) peak = Math.Max(peak, Math.Abs(mono[i]));
         if (peak <= 0) return estimate;
-        float thr = RefineFraction * peak;
+        double eps = RefineFloorFraction * peak;
         for (int i = lo; i <= hi; i++)
-            if (Math.Abs(mono[i]) >= thr) return i;
+            if (Mean(i, i + after) > RefineRatio * Mean(i - before, i) + eps) return i;
         return estimate;
     }
 

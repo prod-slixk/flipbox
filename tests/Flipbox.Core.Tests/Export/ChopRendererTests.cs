@@ -110,11 +110,67 @@ public class ChopRendererTests
         }
         var raw = new AudioClip(new[] { data, (float[])data.Clone() }, Sr);
         var c = ChopRenderer.Render(Synthetic(raw, 0.5), 4, ChopMode.Transient);
-        Assert.Equal(2, c.Count);
-        int pos = n - c.Sum(x => x.Length);
+        Assert.Equal(3, c.Count); // the leading silence is chop 0: the first chop always starts at sample 0
+        Assert.Equal(0, n - c.Sum(x => x.Length));
+        int pos = c[0].Length;
         Assert.InRange(pos, 22050 - 3 * 44, 22050);
-        pos += c[0].Length;
+        pos += c[1].Length;
         Assert.InRange(pos, 44100 - 3 * 44, 44100);
         Assert.All(c, x => Assert.Equal(0f, x.Channels[0][0]));
+    }
+
+    private static AudioClip BedWithBursts(double bedAmp, double[] burstSec, double durationSec)
+    {
+        int n = (int)(durationSec * Sr);
+        var data = new float[n];
+        for (int i = 0; i < n; i++) data[i] = (float)(bedAmp * Math.Sin(2 * Math.PI * 100 * i / Sr));
+        foreach (double t0 in burstSec)
+        {
+            int s0 = (int)(t0 * Sr);
+            for (int i = 0; i < 0.2 * Sr && s0 + i < n; i++)
+                data[s0 + i] += (float)(0.8 * Math.Exp(-i / (0.03 * Sr)) * Math.Sin(2 * Math.PI * 500 * i / Sr + 0.7));
+        }
+        return new AudioClip(new[] { data, (float[])data.Clone() }, Sr);
+    }
+
+    private static void AssertStartsNear(IReadOnlyList<AudioClip> chops, int total, double[] clickSec, int firstChopIndex)
+    {
+        int pos = total - chops.Sum(x => x.Length);
+        Assert.Equal(0, pos);
+        for (int k = 0; k < firstChopIndex; k++) pos += chops[k].Length;
+        foreach (double t in clickSec)
+        {
+            int click = (int)(t * Sr);
+            Assert.InRange(pos, click - 88, click + 3);
+            pos += chops[firstChopIndex++].Length;
+        }
+    }
+
+    [Fact]
+    public void Transient_SustainedBed_DoesNotPullCutsEarly()
+    {
+        var clicks = new[] { 0.5, 1.0, 1.5 };
+        var raw = BedWithBursts(0.3, clicks, 2.0);
+        var c = ChopRenderer.Render(Synthetic(raw, 0.5), 4, ChopMode.Transient);
+        Assert.Equal(4, c.Count);
+        AssertStartsNear(c, raw.Length, clicks, 1);
+    }
+
+    [Fact]
+    public void Transient_ToneFromSampleZero_StillFindsOnsetsInFirstHalfSecond()
+    {
+        var clicks = new[] { 0.15, 0.3, 0.45, 1.0 };
+        var raw = BedWithBursts(0.3, clicks, 1.5);
+        var c = ChopRenderer.Render(Synthetic(raw, 0.5), 4, ChopMode.Transient);
+        Assert.Equal(5, c.Count);
+        AssertStartsNear(c, raw.Length, clicks, 1);
+    }
+
+    [Fact]
+    public void Transient_NoChopShorterThan10ms()
+    {
+        var raw = BedWithBursts(0.0, new[] { 0.3, 0.985 }, 1.0);
+        var c = ChopRenderer.Render(Synthetic(raw, 0.5), 4, ChopMode.Transient);
+        Assert.All(c, x => Assert.True(x.Length >= (int)Math.Ceiling(0.010 * Sr)));
     }
 }
