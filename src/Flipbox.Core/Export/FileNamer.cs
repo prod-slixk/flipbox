@@ -14,7 +14,8 @@ public static class FileNamer
         var s = new string(songName.Select(c => Array.IndexOf(invalid, c) >= 0 ? '_' : c).ToArray()).Trim();
         if (s.Length > MaxSongLength) s = s[..MaxSongLength];
         // Windows strips trailing spaces and dots from names, which breaks paths.
-        return s.TrimEnd(' ', '.');
+        s = s.TrimEnd(' ', '.');
+        return s.Length == 0 ? "untitled" : s;
     }
 
     public static string LabelText(LoopLabel l) => l switch

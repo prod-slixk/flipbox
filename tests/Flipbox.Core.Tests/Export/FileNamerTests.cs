@@ -38,6 +38,9 @@ public class FileNamerTests
         Assert.Equal("abc", FileNamer.Sanitize("  abc.  "));
     }
 
+    [Theory] [InlineData("")] [InlineData(".")] [InlineData("..")] [InlineData("  . ")]
+    public void Sanitize_EmptyResultBecomesUntitled(string song) => Assert.Equal("untitled", FileNamer.Sanitize(song));
+
     [Fact] public void ChopNames()
     {
         Assert.Equal(Song + " - sparse chops (transient)", FileNamer.ChopFolderName(Song, LoopLabel.Sparse, ChopMode.Transient));
