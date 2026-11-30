@@ -7,34 +7,75 @@ public static class LoopRenderer
 {
     private const double CrossfadeSec = 0.015;
 
+    /// <summary>
+    /// Renders a loop of <see cref="LoopRequest.SongBars"/> song bars from <see cref="LoopRequest.StartBar"/> that is
+    /// exactly a whole number of FL bars long at <see cref="LoopRequest.TargetBpm"/>.
+    /// <list type="bullet">
+    /// <item>Clean (no stretch, no pitch): cut only; <paramref name="processor"/> is not used.</item>
+    /// <item>Stretch: from the clean tempo nearest the target (<see cref="CleanTempoCalculator.PlanStretch"/>),
+    /// ratio = target / clean.</item>
+    /// <item>Pitch only: <see cref="LoopRequest.TargetBpm"/> is the clean tempo, ratio 1.</item>
+    /// </list>
+    /// Processed renders run the song bars plus one song bar of padding each side (clamped to the file) through
+    /// <paramref name="processor"/> and trim the result to the loop. Every render then gets the equal-power seam
+    /// crossfade from the audio just after the loop end, and peak gain to the ceiling.
+    /// </summary>
     public static RenderedLoop Render(AudioClip source, LoopRequest req, ITimePitchProcessor? processor)
     {
-        if (req.Stretch || req.PitchSemitones != 0)
-            throw new NotSupportedException("Only clean renders (no stretch, no pitch shift) are supported by this renderer.");
+        bool processed = req.Stretch || req.PitchSemitones != 0;
+        if (processed && processor is null)
+            throw new NotSupportedException("Stretching or pitch-shifting a loop needs a time/pitch processor.");
         if (req.StartBar < 1) throw new ArgumentException("StartBar must be at least 1.", nameof(req));
         if (req.SongBars < 1) throw new ArgumentException("SongBars must be at least 1.", nameof(req));
         if (!(req.TargetBpm > 0)) throw new ArgumentException("TargetBpm must be positive.", nameof(req));
-        if (!CleanTempoCalculator.IsWholeFlBars(req.Grid, req.SongBars, req.TargetBpm))
+
+        double cleanBpm = req.Stretch ? CleanTempoCalculator.PlanStretch(req.Grid, req.TargetBpm).CleanBpm : req.TargetBpm;
+        double ratio = req.TargetBpm / cleanBpm;
+        if (!CleanTempoCalculator.IsWholeFlBars(req.Grid, req.SongBars, cleanBpm))
             throw new ArgumentException(
-                $"{req.SongBars} song bars are not a whole number of FL bars at {req.TargetBpm} BPM.", nameof(req));
+                $"{req.SongBars} song bars are not a whole number of FL bars at {cleanBpm} BPM.", nameof(req));
 
         int sr = source.SampleRate;
-        int flBars = (int)Math.Round(CleanTempoCalculator.FlBars(req.Grid, req.SongBars, req.TargetBpm));
+        int flBars = (int)Math.Round(CleanTempoCalculator.FlBars(req.Grid, req.SongBars, cleanBpm));
         long s = (long)Math.Round(req.Grid.BarStartSec(req.StartBar) * sr);
-        long len = (long)Math.Round(flBars * 240.0 / req.TargetBpm * sr);
-        if (s < 0 || s + len > source.Length)
+        long songLen = (long)Math.Round(flBars * 240.0 / cleanBpm * sr);
+        if (s < 0 || s + songLen > source.Length)
             throw new ArgumentException("The requested loop extends past the end of the source audio.", nameof(req));
 
-        int start = (int)s, length = (int)len, end = start + length;
-        int xf = (int)Math.Min((long)Math.Round(CrossfadeSec * sr), source.Length - end);
-
         var stereo = source.ToStereo();
-        var raw = stereo.Slice(start, length);
+        int length = (int)Math.Round(flBars * 240.0 / req.TargetBpm * sr);
+        float[][] audio; // the audio the loop is cut from: it starts at `start`, the seam tail follows it
+        int start;
+        if (!processed)
+        {
+            audio = stereo.Channels;
+            start = (int)s;
+        }
+        else
+        {
+            long pad = (long)Math.Round(req.Grid.BarSec * sr);
+            int regionStart = (int)Math.Max(0, s - pad);
+            int regionEnd = (int)Math.Min(source.Length, s + songLen + pad);
+            var region = stereo.Slice(regionStart, regionEnd - regionStart);
+            audio = processor!.Process(region, ratio, req.PitchSemitones).Channels;
+            start = (int)Math.Round((s - regionStart) / ratio);
+        }
+
+        int end = start + length;
+        var raw = new float[2][];
+        for (int c = 0; c < 2; c++)
+        {
+            // A processed region that ends with the file can come up a sample short of the loop end; that gap stays 0.
+            raw[c] = new float[length];
+            Array.Copy(audio[c], start, raw[c], 0, Math.Clamp(audio[c].Length - start, 0, length));
+        }
+        int xf = (int)Math.Clamp(Math.Min((long)Math.Round(CrossfadeSec * sr), (long)audio[0].Length - end), 0, length);
+
         var faded = new float[2][];
         for (int c = 0; c < 2; c++)
         {
-            var src = stereo.Channels[c];
-            var o = (float[])raw.Channels[c].Clone();
+            var src = audio[c];
+            var o = (float[])raw[c].Clone();
             for (int i = 0; i < xf; i++)
             {
                 double t = (double)i / xf;
@@ -51,6 +92,6 @@ public static class LoopRenderer
         foreach (var ch in faded)
             for (int i = 0; i < ch.Length; i++) ch[i] *= g;
 
-        return new RenderedLoop(fadedClip, raw, gain, xf, req.Grid.BeatSec, flBars, req.TargetBpm);
+        return new RenderedLoop(fadedClip, new AudioClip(raw, sr), gain, xf, req.Grid.BeatSec / ratio, flBars, cleanBpm);
     }
 }
