@@ -12,4 +12,7 @@
     <PackageReference Include="SoundTouch.Net" Version="2.3.2" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Flipbox.Core.Tests" />
+  </ItemGroup>
 </Project>

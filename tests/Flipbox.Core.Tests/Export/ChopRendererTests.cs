@@ -167,10 +167,25 @@ public class ChopRendererTests
     }
 
     [Fact]
-    public void Transient_NoChopShorterThan10ms()
+    public void Assemble_DropsFinalChopUnder10ms_ForAnyCutList()
     {
-        var raw = BedWithBursts(0.0, new[] { 0.3, 0.985 }, 1.0);
+        // Cut list as transient mode would produce it, with the last onset 5 ms (220 samples) before the end.
+        var raw = TestSignals.Sine(220, 0.5, 1.0);
+        var c = ChopRenderer.Assemble(raw, new[] { 0, 20000, raw.Length - 220 });
+        Assert.Equal(2, c.Count);
+        Assert.Equal(20000, c[0].Length);
+        Assert.Equal(raw.Length - 220 - 20000, c[1].Length);
+    }
+
+    [Fact]
+    public void Transient_HitWithinFirst10ms_IsAbsorbedByFirstChop()
+    {
+        var raw = BedWithBursts(0.0, new[] { 0.003, 0.5 }, 1.0);
         var c = ChopRenderer.Render(Synthetic(raw, 0.5), 4, ChopMode.Transient);
+        Assert.Equal(2, c.Count);
         Assert.All(c, x => Assert.True(x.Length >= (int)Math.Ceiling(0.010 * Sr)));
+        // the first chop contains the burst (it starts at or before 3 ms and carries its energy)
+        Assert.True(c[0].Channels[0].Max(Math.Abs) > 0.3f);
+        Assert.True(raw.Length - c.Sum(x => x.Length) <= (int)(0.003 * Sr));
     }
 }

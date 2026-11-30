@@ -34,6 +34,13 @@ public static class ChopRenderer
             _ => TransientCuts(raw, sr),
         };
 
+        return Assemble(raw, cuts);
+    }
+
+    /// <summary>Slices <paramref name="raw"/> at <paramref name="cuts"/>, drops a final chop under 10 ms, fades, and applies one shared gain.</summary>
+    internal static IReadOnlyList<AudioClip> Assemble(AudioClip raw, IReadOnlyList<int> cuts)
+    {
+        int sr = raw.SampleRate, n = raw.Length;
         int minLen = (int)Math.Ceiling(MinChopSec * sr);
         var chops = new List<AudioClip>();
         for (int i = 0; i < cuts.Count; i++)
@@ -100,13 +107,16 @@ public static class ChopRenderer
             peaks.Add(f);
         }
 
+        int minFirst = (int)Math.Ceiling(MinChopSec * sr); // a hit within 10 ms of the start replaces the explicit 0 cut
+        var absPrefix = new double[mono.Length + 1];
+        for (int i = 0; i < mono.Length; i++) absPrefix[i + 1] = absPrefix[i] + Math.Abs(mono[i]);
         int searchBack = (int)Math.Round(ZeroCrossSearchSec * sr);
         foreach (int f in peaks)
         {
             double sub = ParabolicOffset(v[f - 1], v[f], v[f + 1]);
             double sec = env.FrameToSec(f + sub) + GridAnalyzer.OnsetBiasSec;
             int onset = Math.Clamp((int)Math.Round(sec * sr), 0, mono.Length - 1);
-            onset = Math.Max(0, RefineOnset(mono, onset, sr) - (int)Math.Round(PreRollSec * sr));
+            onset = Math.Max(0, RefineOnset(mono, absPrefix, onset, sr) - (int)Math.Round(PreRollSec * sr));
             int cut = onset;
             for (int j = onset; j >= Math.Max(0, onset - searchBack); j--)
             {
@@ -114,7 +124,8 @@ public static class ChopRenderer
                     || (j > 0 && (mono[j - 1] < 0) != (mono[j] < 0) && mono[j - 1] != 0);
                 if (crossing) { cut = j; break; }
             }
-            if (cuts.Count == 0 || cut > cuts[^1]) cuts.Add(cut);
+            if (cuts.Count == 1 && cuts[0] == 0 && cut < minFirst) { if (cut > 0) cuts[0] = cut; }
+            else if (cut > cuts[^1]) cuts.Add(cut);
         }
         return cuts;
     }
@@ -125,13 +136,11 @@ public static class ChopRenderer
     /// peak, so silence before an onset still triggers). Relative to the pre-onset floor, so a sustained bed or the
     /// previous hit's tail does not trigger it early. Falls back to the estimate.
     /// </summary>
-    private static int RefineOnset(float[] mono, int estimate, int sr)
+    private static int RefineOnset(float[] mono, double[] prefix, int estimate, int sr)
     {
         int back = (int)Math.Round(RefineBackSec * sr), fwd = (int)Math.Round(RefineForwardSec * sr);
         int lo = Math.Max(0, estimate - back), hi = Math.Min(mono.Length - 1, estimate + fwd);
         int after = Math.Max(1, (int)Math.Round(0.001 * sr)), before = Math.Max(1, (int)Math.Round(0.004 * sr));
-        var prefix = new double[mono.Length + 1];
-        for (int i = 0; i < mono.Length; i++) prefix[i + 1] = prefix[i] + Math.Abs(mono[i]);
         double Mean(int a, int b) { a = Math.Max(0, a); b = Math.Min(mono.Length, b); return b > a ? (prefix[b] - prefix[a]) / (b - a) : 0; }
         double peak = 0;
         for (int i = lo; i <= hi; i++) peak = Math.Max(peak, Math.Abs(mono[i]));
