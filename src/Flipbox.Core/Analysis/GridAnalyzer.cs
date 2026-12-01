@@ -73,7 +73,8 @@ public static class GridAnalyzer
         double bpm0 = TempoEstimator.Estimate(env, startFrame, endFrame);
         if (!(bpm0 > 0)) return null;
 
-        // Fit a whole bar grid from each candidate beat phase and keep the best-scoring one.
+        // Fit a whole bar grid from each candidate beat phase and keep the one whose bars carry the strongest
+        // downbeat-weighted accent.
         (BeatGrid Grid, double MeterRatio, double Score)? best = null;
         foreach (double phase in CandidatePhases(env, bpm0, startFrame, endFrame))
         {
@@ -90,28 +91,36 @@ public static class GridAnalyzer
     }
 
     /// <summary>
-    /// The best beat phase at <paramref name="bpm"/> (in period/<see cref="PhaseScanSteps"/> steps), and the best one
-    /// at least a quarter beat away from it. Music with strong off-beat 8ths scores the on- and off-beat phases
-    /// alike, and a coarse sample can land on the off-beat flux peaks while missing the narrower on-beat ones
-    /// (Sir Alonne, delayed by 11 ms, locked half a beat off). Both are fitted as full bar grids and the
-    /// downbeat-weighted <see cref="Fine"/> score decides: the beats are where the bar accents line up.
+    /// Beat phases to fit at <paramref name="bpm"/>, scanned in period/<see cref="PhaseScanSteps"/> steps: the
+    /// highest-scoring phase, and the highest local maximum of the scan at least a quarter beat from it (none if
+    /// there is no such peak). A phase sample is about a frame apart while flux peaks are only 1-2 frames wide, so
+    /// with strong off-beat 8ths the off-beat peak can out-score a narrowly missed on-beat one (Sir Alonne, delayed
+    /// by 11 ms, locked half a beat off). <see cref="Fit"/> fits both and keeps the bar grid whose downbeat-weighted
+    /// <see cref="Fine"/> score is higher, i.e. the phase whose bars carry the strongest accent on beat 1.
+    /// Known limitation: material accented on the "and" (an off-beat snare over four-on-the-floor, off-beat open
+    /// hats) can still lock half a beat off; the UI offers a "shift half a beat" control for that.
     /// </summary>
-    private static double[] CandidatePhases(OnsetEnvelope env, double bpm, int startFrame, int endFrame)
+    private static List<double> CandidatePhases(OnsetEnvelope env, double bpm, int startFrame, int endFrame)
     {
+        const int n = PhaseScanSteps;
         double period = env.FramesPerSecond * 60 / bpm;
-        var scores = new double[PhaseScanSteps];
-        for (int i = 0; i < PhaseScanSteps; i++)
-            scores[i] = TempoEstimator.GridScore(env, bpm, startFrame + period * i / PhaseScanSteps, startFrame, endFrame);
+        var scores = new double[n];
+        for (int i = 0; i < n; i++)
+            scores[i] = TempoEstimator.GridScore(env, bpm, startFrame + period * i / n, startFrame, endFrame);
         int first = 0;
-        for (int i = 1; i < PhaseScanSteps; i++) if (scores[i] > scores[first]) first = i;
+        for (int i = 1; i < n; i++) if (scores[i] > scores[first]) first = i;
         int second = -1;
-        for (int i = 0; i < PhaseScanSteps; i++)
+        for (int i = 0; i < n; i++)
         {
             int d = Math.Abs(i - first);
-            if (Math.Min(d, PhaseScanSteps - d) * 4 < PhaseScanSteps) continue;
-            if (second < 0 || scores[i] > scores[second]) second = i;
+            if (Math.Min(d, n - d) * 4 < n) continue;
+            // A local maximum of the (circular) scan, not the shoulder of the first peak.
+            bool peak = scores[i] > scores[(i + n - 1) % n] && scores[i] >= scores[(i + 1) % n];
+            if (peak && (second < 0 || scores[i] > scores[second])) second = i;
         }
-        return new[] { first, second }.Select(i => startFrame + period * i / PhaseScanSteps).ToArray();
+        var phases = new List<double> { startFrame + period * first / n };
+        if (second >= 0) phases.Add(startFrame + period * second / n);
+        return phases;
     }
 
     /// <summary>

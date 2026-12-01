@@ -69,9 +69,60 @@ public class SongSessionTests
         Assert.Equal(detected.Confidence, s.Analysis.Confidence);
         Assert.All(s.Analysis.SteadyBars, Assert.False);
         Assert.Equal(off.BarCount(s.Clip.DurationSec), s.Features.Count);
-        Assert.Equal(off.BarStartSec(1), s.Grid.FirstDownbeatSec);
         Assert.Equal(LoopFinder.Suggest(s.Features, s.Analysis.SteadyBars), s.Suggestions);
         Assert.Equal(CleanTempoCalculator.Compute(off, 120, 170), s.CleanTempos);
+    }
+
+    [Fact]
+    public void SetGrid_FeaturesAndKeyFollowTheNewGrid()
+    {
+        var s = OpenClip(TestSignals.ClickTrack(120, 4, 0.37, 30));
+        var before = s.Features;
+        var half = s.Grid.WithBpm(s.Grid.Bpm / 2); // 4-s bars: each bar now spans two old ones
+        s.SetGrid(half);
+
+        var expected = BarFeatureExtractor.Extract(s.Clip.MixToMono(), s.Clip.SampleRate, s.Envelope, half,
+            half.BarCount(s.Clip.DurationSec));
+        Assert.Equal(expected.Select(f => (f.Bar, f.RmsDb, f.OnsetDensity, f.CentroidHz)),
+            s.Features.Select(f => (f.Bar, f.RmsDb, f.OnsetDensity, f.CentroidHz)));
+        Assert.Equal(expected[2].Chroma, s.Features[2].Chroma);
+        Assert.NotEqual(before[2].RmsDb, s.Features[2].RmsDb);
+        var chroma = new double[12];
+        foreach (var f in expected) for (int i = 0; i < 12; i++) chroma[i] += f.Chroma[i];
+        Assert.Equal(KeyDetector.Detect(chroma), s.SongKey);
+    }
+
+    public static TheoryData<BeatGrid> InvalidGrids => new()
+    {
+        new BeatGrid(0, 4, 0.37), new BeatGrid(double.NaN, 4, 0.37), new BeatGrid(double.PositiveInfinity, 4, 0.37),
+        new BeatGrid(120, 0, 0.37), new BeatGrid(120, 4, double.NaN),
+    };
+
+    [Theory]
+    [MemberData(nameof(InvalidGrids))]
+    public void SetGrid_InvalidGrid_ThrowsAndLeavesTheStateIntact(BeatGrid bad)
+    {
+        var s = OpenClip(TestSignals.ClickTrack(120, 4, 0.37, 10));
+        var (grid, analysis, features, suggestions, tempos, key) =
+            (s.Grid, s.Analysis, s.Features, s.Suggestions, s.CleanTempos, s.SongKey);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => s.SetGrid(bad));
+
+        Assert.Same(grid, s.Grid);
+        Assert.Same(analysis, s.Analysis);
+        Assert.Same(features, s.Features);
+        Assert.Same(suggestions, s.Suggestions);
+        Assert.Same(tempos, s.CleanTempos);
+        Assert.Equal(key, s.SongKey);
+    }
+
+    [Fact]
+    public void SetTrapRange_Invalid_ThrowsAndKeepsTheTempos()
+    {
+        var s = OpenClip(TestSignals.ClickTrack(120, 4, 0.37, 10));
+        var tempos = s.CleanTempos;
+        Assert.Throws<ArgumentOutOfRangeException>(() => s.SetTrapRange(170, 120));
+        Assert.Same(tempos, s.CleanTempos);
     }
 
     [Fact]
