@@ -59,6 +59,18 @@ public class LoopFinderTests
     }
 
     [Fact]
+    public void Suggest_PicksEightBarLoopsBeforeFourBarOnes()
+    {
+        // The calmest bars (29-32) lie inside the quiet half: the best 8-bar calm loop must contain them, not be
+        // pushed aside by a 4-bar pick of the same bars.
+        var (f, steady) = Song();
+        for (int b = 29; b <= 32; b++) f[b - 1] = f[b - 1] with { OnsetDensity = 0.05 };
+        var calm = LoopFinder.Suggest(f, steady).Where(x => x.Label == LoopLabel.DarkCalm).ToList();
+        Assert.Contains(calm, x => x.Bars == 8 && x.StartBar <= 29 && x.StartBar + x.Bars - 1 >= 32);
+        AssertNoOverlapPerLabel(calm);
+    }
+
+    [Fact]
     public void Stars_Mapping()
     {
         Assert.Equal(5, LoopFinder.Stars(0.918));

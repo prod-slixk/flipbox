@@ -10,7 +10,9 @@ public static class LoopFinder
     /// <summary>Bars quieter than this can never be part of a loop and are ignored by the z-scores.</summary>
     public const double SilenceRmsDb = -50.0;
     public const double MinSeam = 0.8;
-    private static readonly int[] Lengths = { 4, 8 };
+    /// <summary>Longest first: within a label, 8-bar loops are picked before 4-bar ones, so a 4-bar pick never blocks
+    /// the 8-bar loop around it (per-label picks may not overlap).</summary>
+    private static readonly int[] Lengths = { 8, 4 };
     private static readonly LoopLabel[] Labels = { LoopLabel.DarkCalm, LoopLabel.FullLoud, LoopLabel.Sparse };
     private const int PerLabelPerLength = 2;
     private const int FallbackCount = 3;
