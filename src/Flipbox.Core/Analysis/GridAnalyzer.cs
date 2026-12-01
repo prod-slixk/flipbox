@@ -27,6 +27,8 @@ public static class GridAnalyzer
     private const double PolishStepBpm = 0.002;
     private const double HighMeterRatio = 1.5;
     private const double HighSteadyFraction = 0.6;
+    /// <summary>Beat-phase scan resolution, per beat (~1 envelope frame at 110 BPM).</summary>
+    private const int PhaseScanSteps = 96;
     /// <summary>Padding, in the global grid's bars, added on each side of a region before re-detecting it.</summary>
     private const double RegionPadBars = 2;
 
@@ -70,16 +72,46 @@ public static class GridAnalyzer
 
         double bpm0 = TempoEstimator.Estimate(env, startFrame, endFrame);
         if (!(bpm0 > 0)) return null;
-        double phase = TempoEstimator.Refine(env, bpm0, 0, 0.01, startFrame, endFrame).PhaseFrame;
 
-        // Refine's phase is coarse (period/48), and the meter ratio is sensitive to where the beats are sampled,
-        // so first fit the beat grid finely (as a 1-beat "bar": every beat weighted alike).
-        var (bpm, beatSec) = PolishBeat(env, bpm0, env.FrameToSec(phase) + OnsetBiasSec, startFrame, endFrame);
-        var meter = MeterDetector.Detect(env, bpm, env.SecToFrame(beatSec - OnsetBiasSec), startFrame, endFrame);
+        // Fit a whole bar grid from each candidate beat phase and keep the best-scoring one.
+        (BeatGrid Grid, double MeterRatio, double Score)? best = null;
+        foreach (double phase in CandidatePhases(env, bpm0, startFrame, endFrame))
+        {
+            // The candidate phase is coarse, and the meter ratio is sensitive to where the beats are sampled,
+            // so first fit the beat grid finely (as a 1-beat "bar": every beat weighted alike).
+            var (bpm, beatSec) = PolishBeat(env, bpm0, env.FrameToSec(phase) + OnsetBiasSec, startFrame, endFrame);
+            var meter = MeterDetector.Detect(env, bpm, env.SecToFrame(beatSec - OnsetBiasSec), startFrame, endFrame);
+            var approx = new BeatGrid(bpm, meter.BeatsPerBar, beatSec + meter.DownbeatBeat * 60 / bpm);
+            var (downbeatSec, score) = Fine(env, approx, startFrame, endFrame);
+            if (best is null || score > best.Value.Score)
+                best = (BeatGrid.Folded(approx with { FirstDownbeatSec = downbeatSec }), meter.Ratio, score);
+        }
+        return (best!.Value.Grid, best.Value.MeterRatio);
+    }
 
-        var approx = new BeatGrid(bpm, meter.BeatsPerBar, beatSec + meter.DownbeatBeat * 60 / bpm);
-        var grid = BeatGrid.Folded(approx with { FirstDownbeatSec = FineDownbeatSec(env, approx, startFrame, endFrame) });
-        return (grid, meter.Ratio);
+    /// <summary>
+    /// The best beat phase at <paramref name="bpm"/> (in period/<see cref="PhaseScanSteps"/> steps), and the best one
+    /// at least a quarter beat away from it. Music with strong off-beat 8ths scores the on- and off-beat phases
+    /// alike, and a coarse sample can land on the off-beat flux peaks while missing the narrower on-beat ones
+    /// (Sir Alonne, delayed by 11 ms, locked half a beat off). Both are fitted as full bar grids and the
+    /// downbeat-weighted <see cref="Fine"/> score decides: the beats are where the bar accents line up.
+    /// </summary>
+    private static double[] CandidatePhases(OnsetEnvelope env, double bpm, int startFrame, int endFrame)
+    {
+        double period = env.FramesPerSecond * 60 / bpm;
+        var scores = new double[PhaseScanSteps];
+        for (int i = 0; i < PhaseScanSteps; i++)
+            scores[i] = TempoEstimator.GridScore(env, bpm, startFrame + period * i / PhaseScanSteps, startFrame, endFrame);
+        int first = 0;
+        for (int i = 1; i < PhaseScanSteps; i++) if (scores[i] > scores[first]) first = i;
+        int second = -1;
+        for (int i = 0; i < PhaseScanSteps; i++)
+        {
+            int d = Math.Abs(i - first);
+            if (Math.Min(d, PhaseScanSteps - d) * 4 < PhaseScanSteps) continue;
+            if (second < 0 || scores[i] > scores[second]) second = i;
+        }
+        return new[] { first, second }.Select(i => startFrame + period * i / PhaseScanSteps).ToArray();
     }
 
     /// <summary>
