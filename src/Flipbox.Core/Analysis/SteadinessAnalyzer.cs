@@ -2,8 +2,8 @@ namespace Flipbox.Core.Analysis;
 
 /// <summary>
 /// Which bars follow the song-wide grid. Each bar is judged on a <see cref="WindowSec"/> window centred on it
-/// (slid to stay inside the file): the best local tempo near the global one, and how far the global grid's beats
-/// must shift to fit the window. A bar is steady when
+/// (clipped to the file, at least <see cref="MinWindowSec"/>): the best local tempo near the global one, and how far
+/// the global grid's beats must shift to fit the window. A bar is steady when
 /// (|local - global| &lt;= <see cref="MaxTempoDiffBpm"/> or the global tempo scores at least
 /// <see cref="MinScoreRatio"/> of the local best) and |shift| &lt;= <see cref="MaxPhaseOffsetMs"/>, and the window
 /// is not silent.
@@ -12,6 +12,13 @@ public static class SteadinessAnalyzer
 {
     public const double WindowSec = 20;
     /// <summary>
+    /// Shortest window: one cut short by the start or end of the file is extended inward only to this length.
+    /// Sliding edge windows to the full <see cref="WindowSec"/> judged every bar of a song's first (last) 10 s on
+    /// the same 20 s of audio: Sir Alonne's rubato 0-10 s opening shared the 0-20 s window, whose loose pulse
+    /// happened to peak 0.25 BPM from the global tempo, so the whole opening read as steady.
+    /// </summary>
+    public const double MinWindowSec = 10;
+    /// <summary>
     /// Local tempo search half-range around the global tempo. Wider than the +-6 first proposed: off-tempo
     /// material must be able to win the search, or a window that is mostly off-tempo intro still has the global
     /// tempo as its best (its in-tempo part is the only coherent pulse within reach). Sir Alonne's intro runs at
@@ -19,8 +26,12 @@ public static class SteadinessAnalyzer
     /// </summary>
     public const double TempoRangeBpm = 10;
     public const double TempoStepBpm = 0.05;
-    /// <summary>A local best tempo this close to the global one counts as the same tempo.</summary>
-    public const double MaxTempoDiffBpm = 0.5;
+    /// <summary>
+    /// A local best tempo this close to the global one counts as the same tempo. The spec says ~0.5; 0.4 because
+    /// Sir Alonne's unsteady intro has a window peaking 0.45 off, while its steady body's local peaks that score
+    /// the global tempo below <see cref="MinScoreRatio"/> stay within 0.3 of it.
+    /// </summary>
+    public const double MaxTempoDiffBpm = 0.4;
     /// <summary>Otherwise the global tempo must score at least this fraction of the local best.</summary>
     public const double MinScoreRatio = 0.9;
     /// <summary>Largest shift of the global grid's beats (from the +-40 ms fine search) still counted as on-grid.</summary>
@@ -56,21 +67,33 @@ public static class SteadinessAnalyzer
             if (end - start < 2 || (prefix[end] - prefix[start]) / (end - start) < SilentEnvelopeMean) continue;
 
             double downbeat = GridAnalyzer.FineDownbeatSec(env, grid, start, end);
-            if (Math.Abs(downbeat - grid.FirstDownbeatSec) * 1000 > MaxPhaseOffsetMs) continue;
-            double globalScore = TempoEstimator.GridScore(env, grid.Bpm,
-                env.SecToFrame(downbeat - GridAnalyzer.OnsetBiasSec), start, end);
+            // The fine search moves in whole ms; rounding keeps an exact 15 ms shift from reading as 15.000001.
+            if (Math.Round(Math.Abs(downbeat - grid.FirstDownbeatSec) * 1000) > MaxPhaseOffsetMs) continue;
+            // Wrap the beat phase back to the first beat at or after the window start, so beats between the window
+            // start and the (folded, up to a bar later) first downbeat are scored too.
+            double period = env.FramesPerSecond * 60 / grid.Bpm;
+            double phase = env.SecToFrame(downbeat - GridAnalyzer.OnsetBiasSec);
+            phase -= Math.Floor((phase - start) / period) * period;
+            double globalScore = TempoEstimator.GridScore(env, grid.Bpm, phase, start, end);
             var (localBpm, localScore) = local[b];
             steady[b] = Math.Abs(localBpm - grid.Bpm) <= MaxTempoDiffBpm || globalScore >= MinScoreRatio * localScore;
         }
         return steady;
     }
 
-    /// <summary>A <see cref="WindowSec"/> window centred on <paramref name="centre"/>, slid (not shrunk) to lie inside the file.</summary>
+    /// <summary>
+    /// A <see cref="WindowSec"/> window centred on <paramref name="centre"/>, clipped to the file; when that leaves
+    /// less than <see cref="MinWindowSec"/>, extended inward to that length (or the whole file).
+    /// </summary>
     private static (double Start, double End) Window(double centre, double durationSec)
     {
-        if (durationSec <= WindowSec) return (0, durationSec);
-        double start = Math.Clamp(centre - WindowSec / 2, 0, durationSec - WindowSec);
-        return (start, start + WindowSec);
+        double start = Math.Max(0, centre - WindowSec / 2), end = Math.Min(durationSec, centre + WindowSec / 2);
+        if (end - start < MinWindowSec)
+        {
+            if (start <= 0) end = Math.Min(durationSec, MinWindowSec);
+            else start = Math.Max(0, durationSec - MinWindowSec);
+        }
+        return (start, end);
     }
 
     /// <summary>

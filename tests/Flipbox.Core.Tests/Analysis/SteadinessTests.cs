@@ -23,6 +23,18 @@ public class SteadinessTests
     }
 
     [Fact]
+    public void SteadyBars_OffTempoOpening_IsFlaggedRightFromTheFileStart()
+    {
+        // 8 s at 117 BPM, then 60 s at 109.5: the opening bars' windows must not be slid onto the steady part.
+        var clip = TestSignals.Concat(TestSignals.ClickTrack(117, 4, 0.1, 8), TestSignals.ClickTrack(109.5, 3, 0.0, 60));
+        var env = OnsetEnvelope.Compute(clip.MixToMono(), 44100);
+        var a = GridAnalyzer.Analyze(clip, env);
+        Assert.InRange(a.Grid.Bpm, 109.45, 109.55);
+        for (int bar = 1; a.Grid.BarStartSec(bar) < 2; bar++)
+            Assert.False(a.SteadyBars[bar - 1], $"bar {bar} at {a.Grid.BarStartSec(bar):0.0}s");
+    }
+
+    [Fact]
     public void AnalyzeRegion_FindsTheIntroTempo()
     {
         var clip = TwoTempoSong(); var env = OnsetEnvelope.Compute(clip.MixToMono(), 44100);
