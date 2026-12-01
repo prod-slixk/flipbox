@@ -45,4 +45,30 @@ public class OnsetEnvelopeTests
     [Fact]
     public void Compute_ClipShorterThanOneFrame_ReturnsEmpty() =>
         Assert.Empty(OnsetEnvelope.Compute(new float[100], 44100).Values);
+
+    [Fact]
+    public void Compute_ParallelChunks_AreBitIdenticalToOneSerialPass()
+    {
+        var mono = TestSignals.Concat(TestSignals.ClickTrack(95, 3, 0.37, 20), TestSignals.Sine(330, 0.3, 5)).MixToMono();
+        var serial = OnsetEnvelope.Compute(mono, 44100, int.MaxValue).Values;
+        Assert.Equal(serial, OnsetEnvelope.Compute(mono, 44100).Values);
+        Assert.Equal(serial, OnsetEnvelope.Compute(mono, 44100, 7).Values);
+    }
+
+    [Theory]
+    [InlineData(2)] [InlineData(4)] [InlineData(1024)] [InlineData(8192)]
+    public void RealForward_MatchesTheComplexTransform(int n)
+    {
+        var rng = new Random(n);
+        var x = Enumerable.Range(0, n).Select(_ => (float)(rng.NextDouble() * 2 - 1)).ToArray();
+        float[] cre = (float[])x.Clone(), cim = new float[n], rre = (float[])x.Clone(), rim = new float[n];
+        Fft.Transform(cre, cim);
+        Fft.RealForward(rre, rim);
+        double tol = 1e-5 * Math.Sqrt(n) * Math.Log2(n);
+        for (int k = 0; k <= n / 2; k++)
+        {
+            Assert.InRange(rre[k] - cre[k], -tol, tol);
+            Assert.InRange(rim[k] - cim[k], -tol, tol);
+        }
+    }
 }

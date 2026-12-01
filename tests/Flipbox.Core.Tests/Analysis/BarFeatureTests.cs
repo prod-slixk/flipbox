@@ -47,4 +47,23 @@ public class BarFeatureTests
         Assert.All(f.Skip(1), b => Assert.True(b.PeakToMean > 2, $"bar {b.Bar} p/m {b.PeakToMean}"));
         Assert.All(f, b => Assert.True(b.OnsetDensity > 0));
     }
+
+    [Fact]
+    public void Extract_InParallel_IsBitIdenticalToSerial()
+    {
+        var mono = TestSignals.Concat(TestSignals.ClickTrack(95, 3, 0.37, 12), TestSignals.Sine(220, 0.5, 8)).MixToMono();
+        var env = OnsetEnvelope.Compute(mono, 44100);
+        var grid = new BeatGrid(95, 3, 0.37);
+        int bars = grid.BarCount(mono.Length / 44100.0);
+        var serial = BarFeatureExtractor.Extract(mono, 44100, env, grid, bars, parallel: false);
+        var parallel = BarFeatureExtractor.Extract(mono, 44100, env, grid, bars);
+        Assert.Equal(bars, parallel.Count);
+        for (int i = 0; i < bars; i++)
+        {
+            var (a, b) = (serial[i], parallel[i]);
+            Assert.Equal((a.Bar, a.RmsDb, a.OnsetDensity, a.PeakToMean, a.CentroidHz), (b.Bar, b.RmsDb, b.OnsetDensity, b.PeakToMean, b.CentroidHz));
+            Assert.Equal(a.Chroma, b.Chroma);
+            Assert.Equal(a.BandsLog, b.BandsLog);
+        }
+    }
 }

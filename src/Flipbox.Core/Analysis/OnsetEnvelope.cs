@@ -31,34 +31,54 @@ public sealed class OnsetEnvelope
         return (float)(Values[i] * (1 - f) + Values[i + 1] * f);
     }
 
-    public static OnsetEnvelope Compute(float[] mono, int sampleRate)
-    {
-        var win = new float[FrameSize];
-        for (int i = 0; i < FrameSize; i++) win[i] = (float)(0.5 - 0.5 * Math.Cos(2 * Math.PI * i / FrameSize));
+    private static readonly float[] Window = HannWindow(FrameSize);
 
+    internal static float[] HannWindow(int size)
+    {
+        var win = new float[size];
+        for (int i = 0; i < size; i++) win[i] = (float)(0.5 - 0.5 * Math.Cos(2 * Math.PI * i / size));
+        return win;
+    }
+
+    /// <summary>Frames per parallel chunk; each chunk re-derives its first frame's predecessor, so results don't depend on the split.</summary>
+    private const int ChunkFrames = 512;
+
+    public static OnsetEnvelope Compute(float[] mono, int sampleRate) => Compute(mono, sampleRate, ChunkFrames);
+
+    /// <summary>
+    /// <paramref name="chunkFrames"/> frames per parallel chunk (int.MaxValue = one serial pass). Every chunk
+    /// recomputes the frame before its first one to seed the flux difference, so the values are bit-identical
+    /// for any chunk size.
+    /// </summary>
+    internal static OnsetEnvelope Compute(float[] mono, int sampleRate, int chunkFrames)
+    {
         int frames = Math.Max(0, (mono.Length - FrameSize) / Hop);
         var env = new float[frames];
-        var prev = new float[FrameSize / 2];
-        var re = new float[FrameSize];
-        var im = new float[FrameSize];
         int maxBin = (int)Math.Floor(8000 / ((double)sampleRate / FrameSize));
         maxBin = Math.Min(maxBin, FrameSize / 2);
 
-        for (int f = 0; f < frames; f++)
+        int chunks = frames == 0 ? 0 : (int)((frames + (long)chunkFrames - 1) / chunkFrames);
+        Parallel.For(0, chunks, c =>
         {
-            int o = f * Hop;
-            for (int i = 0; i < FrameSize; i++) { re[i] = mono[o + i] * win[i]; im[i] = 0; }
-            Fft.Transform(re, im);
-            double flux = 0;
-            for (int k = 1; k < maxBin; k++)
+            int first = (int)Math.Min(frames, (long)c * chunkFrames), last = (int)Math.Min(frames, first + (long)chunkFrames);
+            var prev = new float[FrameSize / 2];
+            var re = new float[FrameSize];
+            var im = new float[FrameSize];
+            if (first > 0) LogMagnitudes(mono, first - 1, maxBin, re, im, prev);
+            var mag = new float[FrameSize / 2];
+            for (int f = first; f < last; f++)
             {
-                float m = (float)Math.Log(1 + 1000 * Math.Sqrt((double)re[k] * re[k] + (double)im[k] * im[k]));
-                float d = m - prev[k];
-                if (d > 0) flux += d;
-                prev[k] = m;
+                LogMagnitudes(mono, f, maxBin, re, im, mag);
+                double flux = 0;
+                for (int k = 1; k < maxBin; k++)
+                {
+                    float d = mag[k] - prev[k];
+                    if (d > 0) flux += d;
+                }
+                (prev, mag) = (mag, prev);
+                env[f] = (float)flux;
             }
-            env[f] = (float)flux;
-        }
+        });
 
         // Subtract the centred local mean (+-0.5 s) and half-wave rectify. Unlike the prototype
         // (which leaves the last half-second at zero), the window is clipped at both ends, so
@@ -74,5 +94,15 @@ public sealed class OnsetEnvelope
             result[c] = (float)Math.Max(0, env[c] - mean);
         }
         return new OnsetEnvelope(result, sampleRate);
+    }
+
+    /// <summary>log(1 + 1000|X_k|) of frame <paramref name="frame"/> into <paramref name="mag"/>[1..maxBin).</summary>
+    private static void LogMagnitudes(float[] mono, int frame, int maxBin, float[] re, float[] im, float[] mag)
+    {
+        int o = frame * Hop;
+        for (int i = 0; i < FrameSize; i++) re[i] = mono[o + i] * Window[i];
+        Fft.RealForward(re, im);
+        for (int k = 1; k < maxBin; k++)
+            mag[k] = (float)Math.Log(1 + 1000 * Math.Sqrt((double)re[k] * re[k] + (double)im[k] * im[k]));
     }
 }

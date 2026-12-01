@@ -14,16 +14,24 @@ public static class BarFeatureExtractor
     private const double BandLoHz = 40, BandHiHz = 16000;
     private const double ChromaLoHz = 55, ChromaHiHz = 2000;
 
-    public static IReadOnlyList<BarFeature> Extract(float[] mono, int sampleRate, OnsetEnvelope env, BeatGrid grid, int barCount)
-    {
-        var win = new float[FrameSize];
-        for (int i = 0; i < FrameSize; i++) win[i] = (float)(0.5 - 0.5 * Math.Cos(2 * Math.PI * i / FrameSize));
-        var re = new float[FrameSize];
-        var im = new float[FrameSize];
+    private static readonly float[] Window = OnsetEnvelope.HannWindow(FrameSize);
 
-        var result = new List<BarFeature>(Math.Max(0, barCount));
-        for (int bar = 1; bar <= barCount; bar++)
-            result.Add(ExtractBar(mono, sampleRate, env, grid, bar, win, re, im));
+    /// <summary>Bars are independent, so they are computed in parallel (each with its own FFT buffers).</summary>
+    public static IReadOnlyList<BarFeature> Extract(float[] mono, int sampleRate, OnsetEnvelope env, BeatGrid grid, int barCount) =>
+        Extract(mono, sampleRate, env, grid, barCount, parallel: true);
+
+    internal static IReadOnlyList<BarFeature> Extract(float[] mono, int sampleRate, OnsetEnvelope env, BeatGrid grid,
+        int barCount, bool parallel)
+    {
+        var result = new BarFeature[Math.Max(0, barCount)];
+        Parallel.For(0, result.Length, new ParallelOptions { MaxDegreeOfParallelism = parallel ? -1 : 1 },
+            () => (Re: new float[FrameSize], Im: new float[FrameSize]),
+            (i, _, buf) =>
+            {
+                result[i] = ExtractBar(mono, sampleRate, env, grid, i + 1, Window, buf.Re, buf.Im);
+                return buf;
+            },
+            _ => { });
         return result;
     }
 
@@ -57,8 +65,8 @@ public static class BarFeatureExtractor
         double binHz = (double)sr / FrameSize;
         for (int s = s0; s + FrameSize <= s1; s += FrameSize / 2)
         {
-            for (int i = 0; i < FrameSize; i++) { re[i] = mono[s + i] * win[i]; im[i] = 0; }
-            Fft.Transform(re, im);
+            for (int i = 0; i < FrameSize; i++) re[i] = mono[s + i] * win[i];
+            Fft.RealForward(re, im);
             for (int k = 1; k < FrameSize / 2; k++)
             {
                 double f = k * binHz, m = Math.Sqrt((double)re[k] * re[k] + (double)im[k] * im[k]);
