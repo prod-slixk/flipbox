@@ -199,6 +199,94 @@ public sealed class MainViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task Load_PublishesSnapshotAndHeaderBeforeSession()
+    {
+        var vm = await Loaded(95, 4); // a first song, so stale state would be visible
+        var order = new List<string>();
+        string? headerWhenSessionChanged = null;
+        vm.PropertyChanged += (_, e) =>
+        {
+            order.Add(e.PropertyName!);
+            if (e.PropertyName == nameof(MainViewModel.Session))
+            {
+                headerWhenSessionChanged = vm.HeaderText;
+                Assert.Same(vm.Session!.Snapshot, vm.Snapshot);
+            }
+        };
+
+        await vm.LoadAsync(TempWav(TestSignals.ClickTrack(109.5, 3, 0.028, 40)));
+
+        Assert.True(order.IndexOf(nameof(MainViewModel.Snapshot)) < order.IndexOf(nameof(MainViewModel.Session)));
+        Assert.True(order.IndexOf(nameof(MainViewModel.HeaderText)) < order.IndexOf(nameof(MainViewModel.Session)));
+        Assert.StartsWith("109.5 BPM · 3/4", headerWhenSessionChanged);
+    }
+
+    [Fact]
+    public async Task Edit_RaisesGridChangedBeforeSnapshotChanges()
+    {
+        var vm = await Loaded(95, 4);
+        var oldSnapshot = vm.Snapshot;
+        var order = new List<string>();
+        vm.GridChanged += (_, e) =>
+        {
+            order.Add("GridChanged");
+            Assert.Same(oldSnapshot, vm.Snapshot); // the re-snap hook runs while the old state is still shown
+            Assert.Equal(e.NewGrid, e.Snapshot.Grid);
+        };
+        vm.PropertyChanged += (_, e) => order.Add(e.PropertyName!);
+
+        vm.DoubleTempoCommand.Execute(null);
+
+        int hook = order.IndexOf("GridChanged");
+        Assert.True(hook >= 0);
+        Assert.True(hook < order.IndexOf(nameof(MainViewModel.Snapshot)));
+        Assert.True(hook < order.IndexOf(nameof(MainViewModel.HeaderText)));
+    }
+
+    [Fact]
+    public async Task AfterAUserEdit_HeaderDropsCheckTheGrid_UntilTheNextLoad()
+    {
+        var vm = NewVm();
+        var silent = TempWav(TestSignals.Silence(10)); // undetectable: Low confidence
+        await vm.LoadAsync(silent);
+        Assert.EndsWith(" · check the grid", vm.HeaderText);
+
+        vm.NudgeCommand.Execute(1.0);
+        Assert.Equal("120 BPM · 4/4 · key unclear", vm.HeaderText);
+        vm.DoubleTempoCommand.Execute(null);
+        Assert.Equal("240 BPM · 4/4 · key unclear", vm.HeaderText);
+
+        await vm.LoadAsync(silent); // a fresh detection is unconfirmed again
+        Assert.EndsWith(" · check the grid", vm.HeaderText);
+    }
+
+    [Fact]
+    public async Task SetTrapRange_WhileBusy_IsRefusedWithAMessage()
+    {
+        var runner = new HoldableRunner();
+        var settingsPath = TempPath();
+        var vm = new MainViewModel(new SettingsStore(settingsPath), runner.Run, ui => ui());
+        await vm.LoadAsync(TempWav(TestSignals.ClickTrack(95, 4, 0.37, 20)));
+        var tempos = vm.Snapshot!.CleanTempos;
+
+        runner.Hold = true;
+        vm.DoubleTempoCommand.Execute(null);
+        vm.SetTrapRange(130, 160);
+
+        Assert.NotEqual("", vm.ErrorMessage);
+        Assert.Equal(120, vm.Settings.TrapMin);
+        Assert.False(File.Exists(settingsPath));
+        Assert.Same(tempos, vm.Session!.Snapshot.CleanTempos);
+        Assert.False(vm.ApplyTrapRangeCommand.CanExecute(null));
+
+        var running = vm.DoubleTempoCommand.ExecutionTask!;
+        runner.Release();
+        await running;
+        vm.SetTrapRange(130, 160);
+        Assert.Equal(130, vm.Settings.TrapMin);
+    }
+
+    [Fact]
     public async Task SetTrapRange_SavesAndUpdatesCleanTempos_RejectsInvalid()
     {
         var settingsPath = TempPath();

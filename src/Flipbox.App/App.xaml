@@ -17,8 +17,15 @@
 
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
 
-        <Style TargetType="TextBlock">
+        <!-- No implicit TextBlock style here: an app-level one also reaches the TextBlocks inside control templates
+             and popups (tooltips, the text boxes' context menu) and would force light text onto their backgrounds.
+             Text gets its colour by inheritance from the window's Foreground instead. -->
+
+        <Style TargetType="ToolTip">
+            <Setter Property="Background" Value="{StaticResource PanelBrush}" />
             <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
+            <Setter Property="Padding" Value="8,4" />
         </Style>
 
         <Style x:Key="MutedText" TargetType="TextBlock">

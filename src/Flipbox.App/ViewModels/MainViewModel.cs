@@ -49,10 +49,17 @@ public partial class MainViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Raised on the UI thread after every grid edit, once <see cref="Snapshot"/> shows the new grid. Bar numbers
-    /// may have shifted (see <see cref="GridChangedEventArgs"/>): re-derive anything kept by bar number from its time.
+    /// Raised on the UI thread after every successful grid edit, BEFORE <see cref="Snapshot"/>, <see cref="HeaderText"/>
+    /// and <see cref="BpmText"/> change: during the handler <see cref="Snapshot"/> is still the old state and
+    /// <see cref="GridChangedEventArgs.Snapshot"/> is the new one. Bar numbers may have shifted (see
+    /// <see cref="GridChangedEventArgs"/>): re-derive anything kept by bar number from its time here, so that
+    /// Snapshot listeners then see state that already matches the new grid. Not raised for a newly loaded song
+    /// (watch <see cref="Session"/>, which changes after Snapshot and the header are already the new song's).
     /// </summary>
     public event EventHandler<GridChangedEventArgs>? GridChanged;
+
+    /// <summary>The user has edited the grid since the song was loaded (so the header stops asking to check it).</summary>
+    private bool _gridEditedByUser;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSession))]
@@ -119,9 +126,11 @@ public partial class MainViewModel : ObservableObject
         {
             SongSession? opened = null;
             await _runInBackground(() => opened = SongSession.Open(path, min, max, progress));
-            Session = opened!;
-            SongInfo = $"{Path.GetFileName(path)} · {FormatDuration(opened!.Clip.DurationSec)}";
-            Refresh();
+            // Publish the new song's state before Session itself, so a Session listener never sees the old song's.
+            _gridEditedByUser = false;
+            Show(opened!.Snapshot);
+            SongInfo = $"{Path.GetFileName(path)} · {FormatDuration(opened.Clip.DurationSec)}";
+            Session = opened;
         }
         catch (AudioLoadException e)
         {
@@ -139,9 +148,15 @@ public partial class MainViewModel : ObservableObject
     }
 
     /// <summary>Uses [<paramref name="min"/>, <paramref name="max"/>] BPM as the trap tempo range from now on (for
-    /// the open song's clean tempos and every later song) and saves it. An invalid range sets <see cref="ErrorMessage"/>.</summary>
+    /// the open song's clean tempos and every later song) and saves it. An invalid range, or a call while a load or
+    /// grid change is running, sets <see cref="ErrorMessage"/> and changes nothing.</summary>
     public void SetTrapRange(double min, double max)
     {
+        if (IsBusy)
+        {
+            ErrorMessage = "Wait for the current update to finish, then set the trap tempo range again.";
+            return;
+        }
         if (!(min > 0) || !double.IsFinite(max) || !(max >= min))
         {
             ErrorMessage = "The trap tempo range needs a lowest tempo above 0 and a highest tempo at least as high.";
@@ -154,7 +169,7 @@ public partial class MainViewModel : ObservableObject
         if (Session is { } session)
         {
             session.SetTrapRange(min, max);
-            Refresh();
+            Show(session.Snapshot);
         }
         SaveSettings();
     }
@@ -259,29 +274,34 @@ public partial class MainViewModel : ObservableObject
             IsBusy = false;
             ProgressText = "";
         }
-        if (changed && Refresh() is { } snapshot)
-            GridChanged?.Invoke(this, new GridChangedEventArgs(old, snapshot.Grid, snapshot));
+        if (!changed) return;
+
+        _gridEditedByUser = true;
+        var snapshot = session.Snapshot; // one read
+        // The re-snap hook runs first, while Snapshot still shows the old grid, so state kept by bar number is
+        // re-derived before anything bound to Snapshot sees the new grid.
+        GridChanged?.Invoke(this, new GridChangedEventArgs(old, snapshot.Grid, snapshot));
+        Show(snapshot);
     }
 
-    /// <summary>Reads the session's snapshot once and shows it.</summary>
-    private SessionSnapshot? Refresh()
+    /// <summary>Shows <paramref name="snapshot"/> (one read of a session's state): Snapshot, header and tempo box.</summary>
+    private void Show(SessionSnapshot? snapshot)
     {
-        var snapshot = Session?.Snapshot;
         Snapshot = snapshot;
-        HeaderText = snapshot is null ? "" : FormatHeader(snapshot);
+        HeaderText = snapshot is null ? "" : FormatHeader(snapshot, _gridEditedByUser);
         BpmText = snapshot is null ? "" : snapshot.Grid.Bpm.ToString("0.##", CultureInfo.InvariantCulture);
-        return snapshot;
     }
 
     /// <summary>"109.5 BPM · 3/4 · D minor (likely)", "key unclear" without a clear key, then " · check the grid"
-    /// unless the grid was detected with high confidence.</summary>
-    public static string FormatHeader(SessionSnapshot snapshot)
+    /// when the grid was detected with less than high confidence and the user hasn't edited it since
+    /// (<paramref name="gridEditedByUser"/>: they have taken control, so the detection's confidence no longer applies).</summary>
+    public static string FormatHeader(SessionSnapshot snapshot, bool gridEditedByUser = false)
     {
         var grid = snapshot.Grid;
         var key = snapshot.SongKey;
         var text = $"{grid.Bpm.ToString("0.#", CultureInfo.InvariantCulture)} BPM · {grid.BeatsPerBar}/4 · "
                    + (key.Clear ? $"{key.DisplayName} (likely)" : "key unclear");
-        return snapshot.Analysis.Confidence == Confidence.High ? text : text + " · check the grid";
+        return snapshot.Analysis.Confidence == Confidence.High || gridEditedByUser ? text : text + " · check the grid";
     }
 
     private void SaveSettings()
