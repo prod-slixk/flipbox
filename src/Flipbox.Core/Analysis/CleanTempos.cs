@@ -19,8 +19,9 @@ public sealed record StretchPlan(double CleanBpm, double ExactCleanBpm, double T
 
 public static class CleanTempoCalculator
 {
-    /// <summary>A clean tempo within this many BPM of a whole BPM is snapped to it (0.034% at 146 BPM: at most
-    /// 4.5 ms over 8 bars).</summary>
+    /// <summary>A clean tempo T within this many BPM of a whole BPM is snapped to it. The cut then differs from the
+    /// song's own bars by at most 240 x 0.05 / T^2 s per FL bar: about 0.56 ms per bar at 146 BPM (4.5 ms over 8),
+    /// 2.3 ms per bar at 73.</summary>
     public const double SnapToleranceBpm = 0.05;
 
     private const double MinCandidateBpm = 50;
