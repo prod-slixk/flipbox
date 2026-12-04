@@ -112,9 +112,18 @@ public sealed class SongSession
     /// </summary>
     public KeyResult KeyFor(int startBar, int bars) => Current.KeyFor(startBar, bars);
 
-    /// <summary>Tempo, meter and downbeat re-detected for [startSec, endSec] (see <see cref="GridAnalyzer.AnalyzeRegion"/>).</summary>
-    public BeatGrid LocalGrid(double startSec, double endSec) =>
-        GridAnalyzer.AnalyzeRegion(Envelope, Grid, startSec, endSec);
+    /// <summary>Tempo, meter and downbeat re-detected for [startSec, endSec] (see <see cref="GridAnalyzer.AnalyzeRegion"/>),
+    /// padded with and falling back to the current <see cref="Grid"/>.</summary>
+    public BeatGrid LocalGrid(double startSec, double endSec) => LocalGrid(startSec, endSec, Grid);
+
+    /// <summary>As <see cref="LocalGrid(double, double)"/>, padded with and falling back to <paramref name="fallback"/>:
+    /// pass the grid of the <see cref="SessionSnapshot"/> the range was read from, since another thread may have
+    /// changed the current grid since.</summary>
+    public BeatGrid LocalGrid(double startSec, double endSec, BeatGrid fallback)
+    {
+        ArgumentNullException.ThrowIfNull(fallback);
+        return GridAnalyzer.AnalyzeRegion(Envelope, fallback, startSec, endSec);
+    }
 
     private static SessionSnapshot Compute(float[] mono, AudioClip clip, OnsetEnvelope env, GridAnalysis analysis,
         double trapMin, double trapMax)

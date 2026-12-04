@@ -206,6 +206,20 @@ public class SongSessionTests
         Assert.Equal(GridAnalyzer.AnalyzeRegion(s.Envelope, s.Grid, 4, 16), local);
     }
 
+    /// <summary>Final review fix: LocalGrid fell back to (and padded with) the session's current grid, which a grid
+    /// edit on another thread may already have replaced; the caller's snapshot grid is used instead.</summary>
+    [Fact]
+    public void LocalGrid_FallsBackToTheGivenGrid()
+    {
+        var s = OpenClip(TestSignals.Concat(TestSignals.ClickTrack(120, 4, 0.37, 20), TestSignals.Silence(30)));
+        var snapshotGrid = s.Grid;
+        s.SetGrid(s.Grid.WithBpm(s.Grid.Bpm / 2)); // the session moved on since the snapshot was read
+
+        Assert.Equal(snapshotGrid, s.LocalGrid(30, 40, snapshotGrid)); // silence: nothing to detect
+        Assert.Equal(GridAnalyzer.AnalyzeRegion(s.Envelope, snapshotGrid, 4, 16), s.LocalGrid(4, 16, snapshotGrid));
+        Assert.Equal(s.Grid, s.LocalGrid(30, 40));
+    }
+
     [Theory]
     [InlineData(0, 170)] [InlineData(170, 120)] [InlineData(double.NaN, 170)]
     public void Open_InvalidTrapRange_Throws(double min, double max)

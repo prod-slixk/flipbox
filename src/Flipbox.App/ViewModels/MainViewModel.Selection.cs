@@ -112,7 +112,7 @@ public partial class MainViewModel
         }
         // A click (or a drag shorter than a bar) re-detects over the bars it snapped to.
         if (endSec - startSec < grid.BarSec) (startSec, endSec) = (grid.BarStartSec(start), grid.BarStartSec(start + bars));
-        var local = session.LocalGrid(startSec, endSec);
+        var local = session.LocalGrid(startSec, endSec, grid);
         var (ls, lb) = Snap(local, startSec, endSec);
         SetSpan(new Span(local, ls, lb, LoopLabel.Custom, true), snapshot);
     }
@@ -147,7 +147,7 @@ public partial class MainViewModel
     {
         if (_span is not { } span || Session is not { } session || Snapshot is not { } snapshot || IsBusy) return;
         double a = span.Grid.BarStartSec(span.StartBar), b = span.Grid.BarStartSec(span.StartBar + span.Bars);
-        var local = session.LocalGrid(a, b);
+        var local = session.LocalGrid(a, b, snapshot.Grid);
         var (start, bars) = Snap(local, a, b);
         SetSpan(new Span(local, start, bars, span.Label, true), snapshot);
     }
