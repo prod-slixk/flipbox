@@ -158,6 +158,26 @@ public class LoopRendererCleanTests
     }
 
     [Fact]
+    public void Clean_SnappedTempo_CutsExactFlBarsAt146_BitIdentical()
+    {
+        // Sir Alonne-like: clean = 4/3 x 109.494 = 145.992, snapped to 146. The cut is 8 FL bars at 146.
+        var grid = new BeatGrid(109.494, 3, 0.028);
+        var src = HotNoise(50, 48000);
+        var req = new LoopRequest(grid, 5, 8, 146, false, 0);
+        var r = LoopRenderer.Render(src, req, null);
+        Assert.Equal((int)Math.Round(8 * 240 / 146.0 * 48000), r.Audio.Length);
+        Assert.Equal(631233, r.Audio.Length);
+        Assert.Equal(8, r.FlBars);
+        Assert.Equal(146, r.CleanBpm);
+        Assert.Equal(grid.BeatSec, r.OutputBeatSec);
+        Assert.True(r.Audio.Channels.SelectMany(c => c).Max(Math.Abs) <= 0.891251f);
+        int s = (int)Math.Round(grid.BarStartSec(5) * 48000);
+        for (int c = 0; c < 2; c++)
+            for (int i = r.CrossfadeSamples; i < r.Audio.Length; i++)
+                Assert.Equal(src.Channels[c][s + i] * (float)r.Gain, r.Audio.Channels[c][i]);
+    }
+
+    [Fact]
     public void Clean_NonWholeFlBars_Throws() =>
         Assert.Throws<ArgumentException>(() => LoopRenderer.Render(HotNoise(50),
             new LoopRequest(new BeatGrid(109.5, 3, 0), 5, 3, 73, false, 0), null));

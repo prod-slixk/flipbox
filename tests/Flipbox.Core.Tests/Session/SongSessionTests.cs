@@ -161,7 +161,7 @@ public class SongSessionTests
         s.SetTrapRange(60, 100);
 
         Assert.Equal(CleanTempoCalculator.Compute(s.Grid, 60, 100), s.CleanTempos);
-        Assert.Contains(s.CleanTempos, t => t.Primary && Math.Abs(t.Bpm - s.Grid.Bpm) < 1e-9);
+        Assert.Contains(s.CleanTempos, t => t.Primary && Math.Abs(t.ExactBpm - s.Grid.Bpm) < 1e-9);
         Assert.Same(analysis, s.Analysis);
         Assert.Same(features, s.Features);
         Assert.Same(suggestions, s.Suggestions);

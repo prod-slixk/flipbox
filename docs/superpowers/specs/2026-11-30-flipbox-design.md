@@ -158,7 +158,10 @@ The prototype's numbers on *Sir Alonne* are the reference results.
 12. **Clean trap tempos.** Song bar length D = beats_per_bar × 60 / BPM. List T in the user's range where one 4/4 bar at T (240/T s) equals D × 2^k for integer k, and mark the primary one. Bars of song and target must coincide exactly.
     - 3/4 at 109.5: 146 (one bar = one bar), 73 (half-time).
     - 4/4 songs: the song BPM and its ×2 / ÷2.
-    - **Precision (my call):** clean tempos stay exact, shown to 2 decimals (FL accepts 3). The filename uses a whole number only when the tempo is within 0.005 of one. Clean export length always comes from whole song bars, never from a rounded tempo.
+    - **Snap to a whole BPM (user's decision, 2026-12-04):** a clean tempo T snaps to the nearest whole BPM when |T − round(T)| ≤ 0.05 (`SnapToleranceBpm`); otherwise it stays exact, shown to 2 decimals (e.g. 151.37). Producers type a whole BPM into FL, so the snapped tempo is the one shown, named in the filename, clicked in the preview and used as the FL tempo: Sir Alonne's 4/3 × 109.494 = 145.992 becomes 146. At 146 BPM, 0.05 BPM is 0.034%: at most 4.5 ms over 8 bars, 9 ms over 16.
+      - FL bars are a property of the exponent k (song bars / 2^k), not of snapping: 8 song bars at a snapped 146 are still 8 FL bars.
+      - Clean export length = round(FL bars × 240 / snapped T × sample rate): an exact FL-bar length at the tempo typed into FL. The audio is still only cut (never stretched or resampled), so the cut may end a few ms before or after the song's own bar line.
+      - Stretching shows the snapped clean base, but its ratio is target / exact T, so the content lands exactly on the target grid.
     - **None in range (my call):** show every clean relative, including those outside the range, and mark the out-of-range ones. Example: a 95 BPM 4/4 song shows 95 and 190. The Stretch box is pre-filled with the in-range tempo needing the smallest stretch. Clean stays selected.
 
 13. **Grid scope (my call): one song-wide grid, plus a local re-detect.**
@@ -170,7 +173,7 @@ The prototype's numbers on *Sir Alonne* are the reference results.
 
 ## Export rules
 
-- Loop length in samples = round(bars × 4/4-bar seconds at target tempo × source sample rate). For clean exports this equals whole song bars.
+- Loop length in samples = round(bars × 4/4-bar seconds at target tempo × source sample rate). For clean exports this equals whole song bars (to within a few ms when the clean tempo was snapped to a whole BPM).
 - Equal-power 15 ms crossfade at the start, blending the first 15 ms with the 15 ms that follow the loop end. This makes the wrap continuous. A shorter fade is used only if the song ends right after the loop.
 - **Gain:** one scalar per export so the peak lands at −1 dBFS when the source would exceed it. Never boosted.
   - The source MP3 decodes above full scale: the earlier loud loops had hundreds of clipped samples before this rule.

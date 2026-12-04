@@ -18,7 +18,7 @@ public class SirAlonneTests
         // timeline is 0.028 + OnsetBiasSec + 576/48000 = 0.0497 s; the spec's +-10 ms tolerance is kept.
         double expected = 0.028 + GridAnalyzer.OnsetBiasSec + 576.0 / 48000;
         Assert.InRange(s.Grid.FirstDownbeatSec, expected - 0.010, expected + 0.010);
-        Assert.Contains(s.CleanTempos, t => t.Primary && Math.Abs(t.Bpm - 146) < 0.05);
+        Assert.Equal(146.0, Assert.Single(s.CleanTempos, t => t.Primary).Bpm); // snapped to a whole BPM (Task 18)
         for (int b = 1; s.Grid.BarStartSec(b) < 18; b++) Assert.False(s.Analysis.SteadyBars[b - 1]);
         bool Overlaps(LoopSuggestion x, double a, double z) => s.Grid.BarStartSec(x.StartBar) < z && s.Grid.BarStartSec(x.StartBar + x.Bars) > a;
         Assert.Contains(s.Suggestions, x => x.Label == LoopLabel.DarkCalm && Overlaps(x, 78.9, 92.1));

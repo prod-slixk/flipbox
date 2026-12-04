@@ -45,4 +45,49 @@ public class CleanTempoTests
         var t = CleanTempoCalculator.Compute(new BeatGrid(109.5, 3, 0), 120, 170);
         Assert.Equal(146.0, CleanTempoCalculator.SuggestStretchTarget(t, 120, 170), 2);
     }
+    [Fact] public void SirAlonneLike_PrimarySnapsToWhole146() {
+        var t = CleanTempoCalculator.Compute(new BeatGrid(109.494, 3, 0), 120, 170);
+        var p = Assert.Single(t, x => x.Primary);
+        Assert.Equal(146.0, p.Bpm);
+        Assert.Equal(4.0 / 3 * 109.494, p.ExactBpm, 9);
+        Assert.Equal("146", CleanTempoCalculator.FormatBpm(p.Bpm));
+        var half = Assert.Single(t, x => x.Exponent == 1);
+        Assert.Equal(73.0, half.Bpm);
+        Assert.Equal(2.0 / 3 * 109.494, half.ExactBpm, 9);
+        Assert.Equal(0.05, CleanTempoCalculator.SnapToleranceBpm);
+    }
+    [Fact] public void CleanTempoMidwayBetweenIntegers_StaysExact() {
+        var t = CleanTempoCalculator.Compute(new BeatGrid(151.37, 4, 0), 120, 170);
+        var p = Assert.Single(t, x => x.Primary);
+        Assert.Equal(151.37, p.ExactBpm, 9);
+        Assert.Equal(p.ExactBpm, p.Bpm);
+        Assert.Equal("151.37", CleanTempoCalculator.FormatBpm(p.Bpm));
+    }
+    [Fact] public void Snap_OnlyWithinTolerance() {
+        Assert.Equal(146.0, CleanTempoCalculator.Snap(145.96));
+        Assert.Equal(146.0, CleanTempoCalculator.Snap(146.04));
+        Assert.Equal(145.94, CleanTempoCalculator.Snap(145.94));
+        Assert.Equal(146.06, CleanTempoCalculator.Snap(146.06));
+    }
+    [Fact] public void FlBars_DependOnTheExponent_NotOnSnapping() {
+        var g = new BeatGrid(109.494, 3, 0);
+        Assert.Equal(8.0, CleanTempoCalculator.FlBars(g, 8, 146));
+        Assert.True(CleanTempoCalculator.IsWholeFlBars(g, 8, 146));
+        Assert.Equal(4.0, CleanTempoCalculator.FlBars(g, 8, 73));
+        Assert.True(CleanTempoCalculator.IsWholeFlBars(g, 8, 73));
+        Assert.False(CleanTempoCalculator.IsWholeFlBars(g, 3, 73));
+        // The exact (unsnapped) tempo is the same clean tempo.
+        Assert.Equal(8.0, CleanTempoCalculator.FlBars(g, 8, 4.0 / 3 * 109.494));
+    }
+    [Fact] public void PlanStretch_FromSnappedBase_RatioUsesExactBase() {
+        var p = CleanTempoCalculator.PlanStretch(new BeatGrid(109.494, 3, 0), 150);
+        Assert.Equal(146.0, p.CleanBpm);
+        Assert.Equal(4.0 / 3 * 109.494, p.ExactCleanBpm, 9);
+        Assert.Equal(150 / (4.0 / 3 * 109.494), p.Ratio, 9);
+        Assert.Equal((150 / (4.0 / 3 * 109.494) - 1) * 100, p.PercentChange, 9);
+    }
+    [Fact] public void SuggestStretchTarget_InRangeSnappedTempoIsItself() {
+        var t = CleanTempoCalculator.Compute(new BeatGrid(109.494, 3, 0), 120, 170);
+        Assert.Equal(146.0, CleanTempoCalculator.SuggestStretchTarget(t, 120, 170));
+    }
 }

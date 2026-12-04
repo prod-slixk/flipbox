@@ -83,6 +83,24 @@ public sealed class ExportTests : IDisposable
     }
 
     [Fact]
+    public async Task SaveLoop_SirAlonneLikeTempo_IsNamedAndCutAtWhole146()
+    {
+        var root = TempDir();
+        var vm = await LoadedClip(TestSignals.ClickTrack(109.494, 3, 0.37, 60), root); var g = vm.Session!.Grid;
+        Assert.Equal(146.0, vm.ChosenClean!.Bpm);
+        vm.SelectRange(g.BarStartSec(5), g.BarStartSec(13));
+        Assert.Contains("8 FL bars at 146 BPM", vm.SelectionText);
+        Assert.Equal("146", vm.CleanTempoRows.Single(r => r.Tempo.Primary).Text);
+
+        vm.SaveLoopCommand.Execute(null);
+
+        var name = Path.GetFileName(Assert.Single(Assert.Single(vm.Tiles).Paths));
+        Assert.Contains(" 8 bars 146bpm ", name);
+        var saved = AudioLoader.Load(Path.Combine(root, FileNamer.Sanitize(vm.Session.SongName), name));
+        Assert.Equal((int)Math.Round(8 * 240 / 146.0 * saved.SampleRate), saved.Length);
+    }
+
+    [Fact]
     public async Task SaveChops_Beat_WritesNumberedFiles()
     {
         var root = TempDir();

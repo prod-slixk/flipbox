@@ -97,7 +97,7 @@ public class LoopRendererStretchTests
         var fake = new FakeProcessor();
         var r = LoopRenderer.Render(src, new LoopRequest(Grid, 5, 8, 150, true, 1), fake);
 
-        double ratio = 150 / CleanTempoCalculator.PlanStretch(Grid, 150).CleanBpm;
+        double ratio = CleanTempoCalculator.PlanStretch(Grid, 150).Ratio;
         Assert.Equal(1, fake.Calls);
         Assert.Equal(ratio, fake.Ratio, 12);
         Assert.Equal(1, fake.Semitones);
@@ -143,6 +143,26 @@ public class LoopRendererStretchTests
         Assert.Equal(146, r.CleanBpm, 9);
         Assert.Equal(8, r.FlBars);
         Assert.Equal(Grid.BeatSec / (150 / 146.0), r.OutputBeatSec, 9);
+    }
+
+    [Fact]
+    public void Stretched_FromSnappedBase_RatioUsesExactBase()
+    {
+        // Clean base 4/3 x 109.494 = 145.992, shown as 146; the stretch lands the content exactly on 150.
+        var grid = new BeatGrid(109.494, 3, 0.028);
+        var fake = new FakeProcessor();
+        var r = LoopRenderer.Render(LoopRendererCleanTests.HotNoise(50, 48000), new LoopRequest(grid, 5, 8, 150, true, 0),
+            fake);
+        double exact = 4.0 / 3 * 109.494;
+        Assert.Equal(150 / exact, fake.Ratio, 9);
+        Assert.Equal(146, r.CleanBpm);
+        Assert.Equal(8, r.FlBars);
+        Assert.Equal((int)Math.Round(8 * 240 / 150.0 * 48000), r.Audio.Length);
+        Assert.Equal(grid.BeatSec / (150 / exact), r.OutputBeatSec, 9);
+        // The region fed to the processor is the 8 song bars (at the exact base) plus a song bar of padding each side.
+        long s = (long)Math.Round(grid.BarStartSec(5) * 48000), pad = (long)Math.Round(grid.BarSec * 48000);
+        Assert.Equal((long)Math.Round(8 * 240 / exact * 48000) + 2 * pad, fake.Input!.Length);
+        Assert.True(s > pad);
     }
 
     [Fact]

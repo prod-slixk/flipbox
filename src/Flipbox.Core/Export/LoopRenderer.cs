@@ -11,9 +11,11 @@ public static class LoopRenderer
     /// Renders a loop of <see cref="LoopRequest.SongBars"/> song bars from <see cref="LoopRequest.StartBar"/> that is
     /// exactly a whole number of FL bars long at <see cref="LoopRequest.TargetBpm"/>.
     /// <list type="bullet">
-    /// <item>Clean (no stretch, no pitch): cut only; <paramref name="processor"/> is not used.</item>
+    /// <item>Clean (no stretch, no pitch): cut only; <paramref name="processor"/> is not used. The target is the
+    /// clean tempo as shown: when it was snapped to a whole BPM the cut is whole FL bars at that BPM and may end a
+    /// few ms before or after the song's own bar line.</item>
     /// <item>Stretch: from the clean tempo nearest the target (<see cref="CleanTempoCalculator.PlanStretch"/>),
-    /// ratio = target / clean.</item>
+    /// ratio = target / its exact (unsnapped) tempo.</item>
     /// <item>Pitch only: <see cref="LoopRequest.TargetBpm"/> is the clean tempo, ratio 1.</item>
     /// </list>
     /// Processed renders run the song bars plus one song bar of padding each side (clamped to the file) through
@@ -29,16 +31,21 @@ public static class LoopRenderer
         if (req.SongBars < 1) throw new ArgumentException("SongBars must be at least 1.", nameof(req));
         if (!(req.TargetBpm > 0)) throw new ArgumentException("TargetBpm must be positive.", nameof(req));
 
-        double cleanBpm = req.Stretch ? CleanTempoCalculator.PlanStretch(req.Grid, req.TargetBpm).CleanBpm : req.TargetBpm;
-        double ratio = req.TargetBpm / cleanBpm;
+        // Clean: the target is the (snapped) clean tempo and the audio is only cut. Stretch: the base shown is the
+        // snapped clean tempo, the ratio comes from its exact tempo, which the song bars really play at.
+        var plan = req.Stretch ? CleanTempoCalculator.PlanStretch(req.Grid, req.TargetBpm) : null;
+        double cleanBpm = plan?.CleanBpm ?? req.TargetBpm;
+        double sourceBpm = plan?.ExactCleanBpm ?? req.TargetBpm;
+        double ratio = plan?.Ratio ?? 1.0;
         if (!CleanTempoCalculator.IsWholeFlBars(req.Grid, req.SongBars, cleanBpm))
             throw new ArgumentException(
-                $"{req.SongBars} song bars are not a whole number of FL bars at {cleanBpm} BPM.", nameof(req));
+                $"{req.SongBars} song bars are not a whole number of FL bars at {CleanTempoCalculator.FormatBpm(cleanBpm)} BPM.",
+                nameof(req));
 
         int sr = source.SampleRate;
         int flBars = (int)Math.Round(CleanTempoCalculator.FlBars(req.Grid, req.SongBars, cleanBpm));
         long s = (long)Math.Round(req.Grid.BarStartSec(req.StartBar) * sr);
-        long songLen = (long)Math.Round(flBars * 240.0 / cleanBpm * sr);
+        long songLen = (long)Math.Round(flBars * 240.0 / sourceBpm * sr);
         if (s < 0 || s + songLen > source.Length)
             throw new ArgumentException("The requested loop extends past the end of the source audio.", nameof(req));
 
