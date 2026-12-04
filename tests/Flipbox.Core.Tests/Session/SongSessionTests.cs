@@ -92,6 +92,33 @@ public class SongSessionTests
         Assert.Equal(KeyDetector.Detect(chroma), s.SongKey);
     }
 
+    [Fact]
+    public void Snapshot_IsOneImmutableStateSwappedWholeBySetGrid()
+    {
+        var s = OpenClip(TestSignals.ClickTrack(120, 4, 0.37, 20));
+        var before = s.Snapshot;
+        Assert.Same(before, s.Snapshot);
+        Assert.Equal(s.Grid, before.Grid);
+        Assert.Same(s.Analysis, before.Analysis);
+        Assert.Same(s.Features, before.Features);
+        Assert.Same(s.Suggestions, before.Suggestions);
+        Assert.Same(s.CleanTempos, before.CleanTempos);
+        Assert.Equal(s.SongKey, before.SongKey);
+        Assert.Equal((120.0, 170.0), (before.TrapMin, before.TrapMax));
+        Assert.Equal(s.KeyFor(1, 4), before.KeyFor(1, 4));
+
+        var half = before.Grid.WithBpm(before.Grid.Bpm / 2);
+        s.SetGrid(half);
+
+        var after = s.Snapshot;
+        Assert.NotSame(before, after);
+        Assert.Equal(half, after.Grid);
+        Assert.Equal(half.BarCount(s.Clip.DurationSec), after.Features.Count);
+        // The old snapshot is untouched: a reader holding it still sees one consistent state.
+        Assert.NotEqual(half, before.Grid);
+        Assert.Equal(before.Grid.BarCount(s.Clip.DurationSec), before.Features.Count);
+    }
+
     public static TheoryData<BeatGrid> InvalidGrids => new()
     {
         new BeatGrid(0, 4, 0.37), new BeatGrid(double.NaN, 4, 0.37), new BeatGrid(double.PositiveInfinity, 4, 0.37),

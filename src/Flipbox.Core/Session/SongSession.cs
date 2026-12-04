@@ -7,23 +7,18 @@ namespace Flipbox.Core.Session;
 /// One loaded song and everything analysed from it: the decoded audio, onset envelope, detected grid, the current
 /// (possibly user-edited) grid, and the bar features, loop suggestions, clean tempos and key that follow from it.
 /// <see cref="Open"/> takes seconds on a full song, and <see cref="SetGrid"/> up to a second, so callers run them off
-/// the UI thread. The grid-dependent results live in one immutable snapshot that is swapped in whole: a reader on
-/// another thread sees either the old or the new state, never a mix, and a failed recompute leaves the old one.
-/// Read several properties via one snapshot-consistent call (e.g. <see cref="KeyFor"/>) or accept that two separate
-/// property reads may straddle a swap.
+/// the UI thread. The grid-dependent results live in one immutable <see cref="SessionSnapshot"/> that is swapped in
+/// whole: a reader on another thread sees either the old or the new state, never a mix, and a failed recompute leaves
+/// the old one. To read several values that must belong together, read <see cref="Snapshot"/> once and use it; two
+/// separate property reads (e.g. <see cref="Grid"/> then <see cref="Features"/>) may straddle a swap.
 /// </summary>
 public sealed class SongSession
 {
-    /// <summary>Everything that depends on the grid or the trap range, published together.</summary>
-    private sealed record State(GridAnalysis Analysis, IReadOnlyList<BarFeature> Features,
-        IReadOnlyList<LoopSuggestion> Suggestions, IReadOnlyList<CleanTempo> CleanTempos, KeyResult SongKey,
-        double TrapMin, double TrapMax);
-
     private readonly float[] _mono;
     private readonly object _writeLock = new();
-    private State _state;
+    private SessionSnapshot _state;
 
-    private SongSession(string songName, AudioClip clip, float[] mono, OnsetEnvelope envelope, State state)
+    private SongSession(string songName, AudioClip clip, float[] mono, OnsetEnvelope envelope, SessionSnapshot state)
     {
         SongName = songName;
         Clip = clip;
@@ -32,7 +27,10 @@ public sealed class SongSession
         _state = state;
     }
 
-    private State Current => Volatile.Read(ref _state);
+    /// <summary>The current grid-dependent state, read in one go. See <see cref="SessionSnapshot"/>.</summary>
+    public SessionSnapshot Snapshot => Volatile.Read(ref _state);
+
+    private SessionSnapshot Current => Snapshot;
 
     /// <summary>File name without extension.</summary>
     public string SongName { get; }
@@ -112,34 +110,21 @@ public sealed class SongSession
     /// Key of bars <paramref name="startBar"/> .. startBar + bars - 1 (1-based, clipped to the song) from their
     /// averaged chroma. Silent bars, or a range with no bars, give an unclear key.
     /// </summary>
-    public KeyResult KeyFor(int startBar, int bars) => KeyOf(Current.Features, startBar, bars);
+    public KeyResult KeyFor(int startBar, int bars) => Current.KeyFor(startBar, bars);
 
     /// <summary>Tempo, meter and downbeat re-detected for [startSec, endSec] (see <see cref="GridAnalyzer.AnalyzeRegion"/>).</summary>
     public BeatGrid LocalGrid(double startSec, double endSec) =>
         GridAnalyzer.AnalyzeRegion(Envelope, Grid, startSec, endSec);
 
-    private static State Compute(float[] mono, AudioClip clip, OnsetEnvelope env, GridAnalysis analysis,
+    private static SessionSnapshot Compute(float[] mono, AudioClip clip, OnsetEnvelope env, GridAnalysis analysis,
         double trapMin, double trapMax)
     {
         var grid = analysis.Grid;
         var features = BarFeatureExtractor.Extract(mono, clip.SampleRate, env, grid, grid.BarCount(clip.DurationSec));
         var suggestions = LoopFinder.Suggest(features, analysis.SteadyBars);
         var tempos = CleanTempoCalculator.Compute(grid, trapMin, trapMax);
-        return new State(analysis, features, suggestions, tempos, KeyOf(features, 1, features.Count), trapMin, trapMax);
-    }
-
-    private static KeyResult KeyOf(IReadOnlyList<BarFeature> features, int startBar, int bars)
-    {
-        int first = Math.Max(1, startBar);
-        int last = (int)Math.Min(features.Count, (long)startBar + bars - 1);
-        var chroma = new double[12];
-        for (int b = first; b <= last; b++)
-        {
-            var c = features[b - 1].Chroma;
-            for (int i = 0; i < 12; i++) chroma[i] += c[i];
-        }
-        // Detect is scale-invariant, so the sum serves as the mean; an empty range stays all-zero (unclear).
-        return KeyDetector.Detect(chroma);
+        return new SessionSnapshot(analysis, features, suggestions, tempos,
+            SessionSnapshot.KeyOf(features, 1, features.Count), trapMin, trapMax);
     }
 
     private static void CheckRange(double min, double max)
