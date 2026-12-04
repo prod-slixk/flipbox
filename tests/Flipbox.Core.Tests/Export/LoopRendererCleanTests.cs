@@ -72,16 +72,37 @@ public class LoopRendererCleanTests
         }
     }
 
-    [Fact]
-    public void Clean_SourceEndsAtLoopEnd_NoCrossfade()
+    /// <summary>Final review fix: with (almost) nothing after the loop end there is no seam crossfade, so the wrap
+    /// jumped straight from the last sample to the first and clicked. A ~2 ms fade-out at the end and fade-in at the
+    /// start replace it; the rest is the plain cut.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(50)] // about 1.1 ms of tail: too short to crossfade
+    public void Clean_SourceEndsAtLoopEnd_FadesTheEdges(int tail)
     {
         var req = Req();
         int s = (int)Math.Round(req.Grid.BarStartSec(5) * 44100);
-        var src = HotNoise(50).Slice(0, s + 579945);
+        var src = HotNoise(50).Slice(0, s + 579945 + tail);
         var r = LoopRenderer.Render(src, req, null);
         Assert.Equal(0, r.CrossfadeSamples);
         Assert.Equal(579945, r.Audio.Length);
-        Assert.Equal(src.Channels[0][s] * (float)r.Gain, r.Audio.Channels[0][0], 6);
+        int edge = (int)Math.Round(0.002 * 44100);
+        float g = (float)r.Gain;
+        for (int c = 0; c < 2; c++)
+        {
+            var o = r.Audio.Channels[c];
+            Assert.Equal(0f, o[0]);
+            Assert.Equal(0f, o[^1]);
+            for (int i = 1; i < edge; i++)
+            {
+                Assert.True(Math.Abs(o[i]) <= Math.Abs(src.Channels[c][s + i] * g) + 1e-6);
+                Assert.True(Math.Abs(o[^(i + 1)]) <= Math.Abs(src.Channels[c][s + 579945 - 1 - i] * g) + 1e-6);
+            }
+            for (int i = edge; i < o.Length - edge; i += 997)
+                Assert.Equal(src.Channels[c][s + i] * g, o[i], 6);
+            Assert.Equal(src.Channels[c][s + edge] * g, o[edge], 6);
+            Assert.Equal(src.Channels[c][s + 579945 - 1 - edge] * g, o[^(edge + 1)], 6);
+        }
     }
 
     [Fact]

@@ -6,6 +6,9 @@ namespace Flipbox.Core.Export;
 public static class LoopRenderer
 {
     private const double CrossfadeSec = 0.015;
+    /// <summary>With less than this after the loop end (a loop that ends with the file) there is no seam crossfade;
+    /// the loop's first and last this-many seconds are faded in and out instead, so the wrap doesn't click.</summary>
+    private const double EdgeFadeSec = 0.002;
 
     /// <summary>
     /// Renders a loop of <see cref="LoopRequest.SongBars"/> song bars from <see cref="LoopRequest.StartBar"/> that is
@@ -20,7 +23,8 @@ public static class LoopRenderer
     /// </list>
     /// Processed renders run the song bars plus one song bar of padding each side (clamped to the file) through
     /// <paramref name="processor"/> and trim the result to the loop. Every render then gets the equal-power seam
-    /// crossfade from the audio just after the loop end, and peak gain to the ceiling.
+    /// crossfade from the audio just after the loop end (up to 15 ms; with under 2 ms left in the file, a 2 ms
+    /// fade-in at the start and fade-out at the end instead), and peak gain to the ceiling.
     /// </summary>
     public static RenderedLoop Render(AudioClip source, LoopRequest req, ITimePitchProcessor? processor)
     {
@@ -77,6 +81,13 @@ public static class LoopRenderer
             Array.Copy(audio[c], start, raw[c], 0, Math.Clamp(audio[c].Length - start, 0, length));
         }
         int xf = (int)Math.Clamp(Math.Min((long)Math.Round(CrossfadeSec * sr), (long)audio[0].Length - end), 0, length);
+        // Too little audio after the loop end (it ends with the file) for a crossfade: fade the edges instead.
+        int edge = 0;
+        if (xf < (int)Math.Round(EdgeFadeSec * sr))
+        {
+            xf = 0;
+            edge = Math.Min((int)Math.Round(EdgeFadeSec * sr), length / 2);
+        }
 
         var faded = new float[2][];
         for (int c = 0; c < 2; c++)
@@ -87,6 +98,14 @@ public static class LoopRenderer
             {
                 double t = (double)i / xf;
                 o[i] = (float)(src[start + i] * Math.Sin(t * Math.PI / 2) + src[end + i] * Math.Cos(t * Math.PI / 2));
+            }
+            for (int i = 0; i < edge; i++)
+            {
+                // Raised-cosine: 0 at the first and last sample, so the wrap meets at silence.
+                double w = Math.Sin((double)i / edge * Math.PI / 2);
+                float f = (float)(w * w);
+                o[i] *= f;
+                o[length - 1 - i] *= f;
             }
             faded[c] = o;
         }

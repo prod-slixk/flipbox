@@ -174,7 +174,7 @@ The prototype's numbers on *Sir Alonne* are the reference results.
 ## Export rules
 
 - Loop length in samples = round(bars × 4/4-bar seconds at target tempo × source sample rate). For clean exports this equals whole song bars (to within a few ms when the clean tempo was snapped to a whole BPM).
-- Equal-power 15 ms crossfade at the start, blending the first 15 ms with the 15 ms that follow the loop end. This makes the wrap continuous. A shorter fade is used only if the song ends right after the loop.
+- Equal-power 15 ms crossfade at the start, blending the first 15 ms with the 15 ms that follow the loop end. This makes the wrap continuous. A shorter fade is used only if the song ends right after the loop. (Final review fix:) with under ~2 ms left after the loop end there is no crossfade; a 2 ms fade-in at the start and fade-out at the end make the wrap meet at silence instead of clicking.
 - **Gain:** one scalar per export so the peak lands at −1 dBFS when the source would exceed it. Never boosted.
   - The source MP3 decodes above full scale: the earlier loud loops had hundreds of clipped samples before this rule.
   - Note: a fixed −1 dB was not enough: one loud loop still peaked at +0.13 dBFS. Use measured peak normalization.
