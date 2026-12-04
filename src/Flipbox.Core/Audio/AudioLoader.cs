@@ -9,9 +9,11 @@ public static class AudioLoader
     {
         try
         {
+            // Media Foundation is asked for float: asked for PCM it gives 16-bit, which truncates 24-bit sources.
             using WaveStream reader = string.Equals(Path.GetExtension(path), ".wav", StringComparison.OrdinalIgnoreCase)
                 ? new WaveFileReader(path)
-                : new MediaFoundationReader(path);
+                : new MediaFoundationReader(path,
+                    new MediaFoundationReader.MediaFoundationReaderSettings { RequestFloatOutput = true });
             var provider = reader.ToSampleProvider();
             int channels = provider.WaveFormat.Channels;
             int rate = provider.WaveFormat.SampleRate;

@@ -1,4 +1,8 @@
+using System.Runtime.InteropServices;
 using Flipbox.Core.Audio;
+using NAudio.MediaFoundation;
+using NAudio.Wave;
+using NAudio.Wave.SampleProviders;
 
 namespace Flipbox.Core.Tests.Audio;
 
@@ -21,6 +25,43 @@ public class AudioLoaderTests
                     Assert.InRange(c.Channels[ch][i] - src.Channels[ch][i], -2e-7, 2e-7);
         }
         finally { File.Delete(p); }
+    }
+
+    /// <summary>Final review fix: Media Foundation (MP3/FLAC/M4A…) was asked for PCM and gave 16-bit, so every
+    /// decoded sample was a multiple of 1/32768 and a 24-bit source lost its low 8 bits. Asking for float keeps the
+    /// decoder's full resolution. An MP3 (encoded here by Windows' own MP3 encoder) decodes to values between the
+    /// 16-bit steps.</summary>
+    [SkippableFact]
+    public void Load_Mp3_DecodesAtFullResolution_Not16Bit()
+    {
+        var wav = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".wav");
+        var mp3 = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".mp3");
+        try
+        {
+            WavWriter.Write24(wav, TestSignals.Sine(440, 0.5, 2));
+            try
+            {
+                using var reader = new WaveFileReader(wav);
+                MediaFoundationEncoder.EncodeToMp3(new SampleToWaveProvider16(reader.ToSampleProvider()), mp3, 192000);
+            }
+            catch (Exception e) when (e is InvalidOperationException or COMException)
+            {
+                Skip.If(true, "No Media Foundation MP3 encoder on this machine: " + e.Message);
+            }
+
+            var c = AudioLoader.Load(mp3);
+
+            Assert.Equal(44100, c.SampleRate);
+            var samples = c.Channels.SelectMany(ch => ch).Where(v => Math.Abs(v) > 0.01).ToList();
+            Assert.NotEmpty(samples);
+            int offStep = samples.Count(v => Math.Abs(v * 32768 - Math.Round(v * 32768)) > 1e-3);
+            Assert.True(offStep > samples.Count / 2, $"{offStep} of {samples.Count} samples fall between 16-bit steps");
+        }
+        finally
+        {
+            File.Delete(wav);
+            File.Delete(mp3);
+        }
     }
 
     [Fact]
