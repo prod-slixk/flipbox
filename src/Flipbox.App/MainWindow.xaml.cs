@@ -1,0 +1,56 @@
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Interop;
+using Flipbox.App.ViewModels;
+using Microsoft.Win32;
+
+namespace Flipbox.App;
+
+public partial class MainWindow : Window
+{
+    private readonly MainViewModel _vm;
+
+    public MainWindow(MainViewModel vm)
+    {
+        InitializeComponent();
+        DataContext = _vm = vm;
+    }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        // Dark title bar to match the theme (Windows 10 20H1 and later; ignored where unsupported).
+        int on = 1;
+        _ = DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, DwmwaUseImmersiveDarkMode, ref on, sizeof(int));
+    }
+
+    private const int DwmwaUseImmersiveDarkMode = 20;
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+    private async void OnOpenClick(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Open a song",
+            Filter = "Audio files (*.mp3;*.wav;*.flac;*.m4a;*.aac)|*.mp3;*.wav;*.flac;*.m4a;*.aac",
+        };
+        if (dialog.ShowDialog(this) == true) await _vm.LoadAsync(dialog.FileName);
+    }
+
+    private void OnDragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = _vm.CanLoad && DroppedSong(e) is not null ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private async void OnDrop(object sender, DragEventArgs e)
+    {
+        if (_vm.CanLoad && DroppedSong(e) is { } path) await _vm.LoadAsync(path);
+    }
+
+    /// <summary>The first dropped file the app can open, or null.</summary>
+    private static string? DroppedSong(DragEventArgs e) =>
+        e.Data.GetData(DataFormats.FileDrop) is string[] files ? files.FirstOrDefault(MainViewModel.IsSupportedFile) : null;
+}

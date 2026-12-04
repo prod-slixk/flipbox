@@ -1,0 +1,159 @@
+<Window x:Class="Flipbox.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:sys="clr-namespace:System;assembly=System.Runtime"
+        Title="Flipbox" Width="920" Height="620" MinWidth="680" MinHeight="440"
+        WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" FontSize="14"
+        Background="{StaticResource WindowBrush}" Foreground="{StaticResource TextBrush}"
+        AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop">
+    <Window.Resources>
+        <!-- Command parameters (set before Command so CanExecute never sees a missing value). -->
+        <sys:Double x:Key="MinusTenMs">-10</sys:Double>
+        <sys:Double x:Key="MinusOneMs">-1</sys:Double>
+        <sys:Double x:Key="PlusOneMs">1</sys:Double>
+        <sys:Double x:Key="PlusTenMs">10</sys:Double>
+        <sys:Int32 x:Key="Earlier">-1</sys:Int32>
+        <sys:Int32 x:Key="Later">1</sys:Int32>
+
+        <Style x:Key="ShownWithoutSong" TargetType="FrameworkElement">
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding HasSession}" Value="False">
+                    <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="PanelLabel" TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
+            <Setter Property="Margin" Value="0,0,16,0" />
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Open / song name -->
+        <DockPanel Grid.Row="0">
+            <Button DockPanel.Dock="Left" Content="Open…" Click="OnOpenClick" IsEnabled="{Binding CanLoad}"
+                    ToolTip="Open an MP3, WAV, FLAC, M4A or AAC file (or drop one on the window)" />
+            <TextBlock Text="{Binding SongInfo}" Style="{StaticResource MutedText}" Margin="8,0,0,0"
+                       TextTrimming="CharacterEllipsis" />
+        </DockPanel>
+
+        <!-- Progress while busy -->
+        <StackPanel Grid.Row="1" Margin="0,14,0,0"
+                    Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}">
+            <ProgressBar IsIndeterminate="True" />
+            <TextBlock Text="{Binding ProgressText}" Style="{StaticResource MutedText}" Margin="0,6,0,0" />
+        </StackPanel>
+
+        <!-- Error banner -->
+        <Border Grid.Row="2" Margin="0,14,0,0" Padding="12,8" CornerRadius="6"
+                Background="{StaticResource ErrorBackBrush}"
+                Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="✕" Command="{Binding DismissErrorCommand}" Margin="8,0,0,0"
+                        Padding="8,2" MinWidth="0" ToolTip="Dismiss" />
+                <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource ErrorTextBrush}"
+                           TextWrapping="Wrap" VerticalAlignment="Center" />
+            </DockPanel>
+        </Border>
+
+        <!-- Grid header and edit panel -->
+        <StackPanel Grid.Row="3" Margin="0,18,0,0"
+                    Visibility="{Binding HasSession, Converter={StaticResource BoolToVisibility}}">
+            <DockPanel>
+                <ToggleButton x:Name="EditToggle" DockPanel.Dock="Right" Content="edit grid ▾" VerticalAlignment="Center"
+                              ToolTip="Fix the tempo, meter or downbeat if the grid is off" />
+                <TextBlock Text="{Binding HeaderText}" FontSize="24" FontWeight="SemiBold"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+
+            <Border Margin="0,12,0,0" Padding="16,12" CornerRadius="8" BorderThickness="1"
+                    Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}"
+                    Visibility="{Binding IsChecked, ElementName=EditToggle, Converter={StaticResource BoolToVisibility}}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0" Text="Tempo" Style="{StaticResource PanelLabel}" />
+                    <WrapPanel Grid.Row="0" Grid.Column="1">
+                        <TextBox Width="80" Text="{Binding BpmText, UpdateSourceTrigger=PropertyChanged}"
+                                 ToolTip="Type the tempo and press Enter">
+                            <TextBox.InputBindings>
+                                <KeyBinding Key="Enter" Command="{Binding ApplyBpmTextCommand}" />
+                            </TextBox.InputBindings>
+                        </TextBox>
+                        <TextBlock Text="BPM" Style="{StaticResource MutedText}" Margin="0,0,8,0" />
+                        <Button Content="Set" Command="{Binding ApplyBpmTextCommand}" Margin="0,0,18,0" />
+                        <Button Content="×2" Command="{Binding DoubleTempoCommand}" ToolTip="Double the tempo" />
+                        <Button Content="÷2" Command="{Binding HalveTempoCommand}" ToolTip="Halve the tempo" />
+                        <Button Content="3/4 ↔ 4/4" Command="{Binding ToggleMeterCommand}"
+                                ToolTip="Switch between 3 and 4 beats per bar" />
+                    </WrapPanel>
+
+                    <TextBlock Grid.Row="1" Text="Downbeat" Style="{StaticResource PanelLabel}" Margin="0,10,16,0" />
+                    <WrapPanel Grid.Row="1" Grid.Column="1" Margin="0,10,0,0">
+                        <Button CommandParameter="{StaticResource MinusTenMs}" Command="{Binding NudgeCommand}"
+                                Content="−10 ms" ToolTip="Move bar 1 10 ms earlier" />
+                        <Button CommandParameter="{StaticResource MinusOneMs}" Command="{Binding NudgeCommand}"
+                                Content="−1 ms" ToolTip="Move bar 1 1 ms earlier" />
+                        <Button CommandParameter="{StaticResource PlusOneMs}" Command="{Binding NudgeCommand}"
+                                Content="+1 ms" ToolTip="Move bar 1 1 ms later" />
+                        <Button CommandParameter="{StaticResource PlusTenMs}" Command="{Binding NudgeCommand}"
+                                Content="+10 ms" ToolTip="Move bar 1 10 ms later" Margin="0,0,18,0" />
+                        <Button CommandParameter="{StaticResource Earlier}" Command="{Binding ShiftHalfBeatCommand}"
+                                Content="−½ beat" ToolTip="The grid sits between the beats: move it half a beat earlier" />
+                        <Button CommandParameter="{StaticResource Later}" Command="{Binding ShiftHalfBeatCommand}"
+                                Content="+½ beat" ToolTip="The grid sits between the beats: move it half a beat later" />
+                    </WrapPanel>
+
+                    <TextBlock Grid.Row="2" Text="Trap range" Style="{StaticResource PanelLabel}" Margin="0,10,16,0" />
+                    <WrapPanel Grid.Row="2" Grid.Column="1" Margin="0,10,0,0">
+                        <TextBox Width="60" Text="{Binding TrapMinText, UpdateSourceTrigger=PropertyChanged}">
+                            <TextBox.InputBindings>
+                                <KeyBinding Key="Enter" Command="{Binding ApplyTrapRangeCommand}" />
+                            </TextBox.InputBindings>
+                        </TextBox>
+                        <TextBlock Text="to" Style="{StaticResource MutedText}" Margin="0,0,6,0" />
+                        <TextBox Width="60" Text="{Binding TrapMaxText, UpdateSourceTrigger=PropertyChanged}">
+                            <TextBox.InputBindings>
+                                <KeyBinding Key="Enter" Command="{Binding ApplyTrapRangeCommand}" />
+                            </TextBox.InputBindings>
+                        </TextBox>
+                        <TextBlock Text="BPM" Style="{StaticResource MutedText}" Margin="0,0,8,0" />
+                        <Button Content="Apply" Command="{Binding ApplyTrapRangeCommand}"
+                                ToolTip="Clean trap tempos are picked from this range (remembered)" />
+                    </WrapPanel>
+                </Grid>
+            </Border>
+        </StackPanel>
+
+        <!-- Drop zone -->
+        <Grid Grid.Row="4" Margin="0,18,0,0" Background="Transparent">
+            <Rectangle RadiusX="10" RadiusY="10" StrokeThickness="2" StrokeDashArray="4 3"
+                       Stroke="{StaticResource BorderBrush}" Style="{StaticResource ShownWithoutSong}" />
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Style="{StaticResource ShownWithoutSong}">
+                <TextBlock Text="Drop a song here" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                <TextBlock Text="or click Open…  (MP3, WAV, FLAC, M4A, AAC)" Style="{StaticResource MutedText}"
+                           HorizontalAlignment="Center" Margin="0,6,0,0" />
+            </StackPanel>
+            <TextBlock Text="Drop another song anywhere on the window to switch."
+                       Style="{StaticResource MutedText}" VerticalAlignment="Bottom"
+                       Visibility="{Binding HasSession, Converter={StaticResource BoolToVisibility}}" />
+        </Grid>
+    </Grid>
+</Window>
