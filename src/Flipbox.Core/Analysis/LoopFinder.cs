@@ -100,10 +100,17 @@ public static class LoopFinder
             if (result.Count > 0) return result;
         }
 
-        // Fallback: best seams among steady windows, or among all audible windows if none are steady.
-        var pool = steady.Count > 0 ? steady : Windows(Audible);
-        foreach (var w in pool.OrderByDescending(w => w.Seam).ThenBy(w => w.Start).ThenBy(w => w.Bars).Take(FallbackCount))
-            result.Add(new LoopSuggestion(w.BestLabel(), w.Start, w.Bars, w.Seam, Stars(w.Seam), true));
+        // Fallback: the best seams among steady, audible windows only (suggestions come only from bars on the song
+        // grid; with none, there are no suggestions), never overlapping each other. Only a seam below MinSeam is weak.
+        var picks = new List<Window>();
+        foreach (var w in steady.OrderByDescending(w => w.Seam).ThenBy(w => w.Start).ThenBy(w => w.Bars))
+        {
+            if (picks.Count == FallbackCount) break;
+            if (picks.Any(p => Overlaps(p, w))) continue;
+            picks.Add(w);
+        }
+        foreach (var w in picks)
+            result.Add(new LoopSuggestion(w.BestLabel(), w.Start, w.Bars, w.Seam, Stars(w.Seam), w.Seam < MinSeam));
         return result;
     }
 

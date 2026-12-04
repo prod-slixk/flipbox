@@ -103,6 +103,57 @@ public class LoopFinderTests
         Assert.All(s, x => Assert.True(x.WeakSeam));
     }
 
+    /// <summary>Final review fix (spec §13: suggestions only from bars that match the song grid): with no steady bar
+    /// there is nothing to suggest, not even weak-seam picks.</summary>
+    [Fact]
+    public void Suggest_AllBarsUnsteady_ReturnsEmpty()
+    {
+        Assert.Empty(LoopFinder.Suggest(RandomBars(30, seed: 7), new bool[30]));
+        var (f, _) = Song();
+        Assert.Empty(LoopFinder.Suggest(f, new bool[40]));
+    }
+
+    [Fact]
+    public void Suggest_Fallback_OnlySteadyBars_NoOverlap()
+    {
+        // Steady bars 11-30 only; random features give no seam >= 0.8, so this is the fallback.
+        var steady = new bool[30];
+        for (int b = 11; b <= 30; b++) steady[b - 1] = true;
+        var s = LoopFinder.Suggest(RandomBars(30, seed: 7), steady);
+        Assert.InRange(s.Count, 1, 3);
+        Assert.All(s, x => Assert.All(Enumerable.Range(x.StartBar, x.Bars), b => Assert.True(steady[b - 1])));
+        for (int i = 0; i < s.Count; i++)
+            for (int j = i + 1; j < s.Count; j++)
+                Assert.False(s[i].StartBar < s[j].StartBar + s[j].Bars && s[j].StartBar < s[i].StartBar + s[i].Bars,
+                    $"{s[i]} overlaps {s[j]}");
+    }
+
+    /// <summary>Every bar of the only steady stretch loops perfectly (seam 1), but scores below average for every
+    /// label (quieter than average, yet busier and duller), so no label picks it and the fallback runs. Its picks
+    /// have good seams and must not be flagged weak, nor overlap.</summary>
+    [Fact]
+    public void Suggest_Fallback_GoodSeam_IsNotWeak()
+    {
+        var f = new List<BarFeature>();
+        for (int b = 1; b <= 20; b++)
+            f.Add(b <= 10
+                ? new BarFeature(b, -5, 0.0, 10, 1000, Chroma(b % 4), Enumerable.Repeat(-0.5, 24).ToArray())
+                : new BarFeature(b, -10, 1.0, 1, 3000, Chroma(b % 4), Enumerable.Repeat(-1.0, 24).ToArray()));
+        var steady = new bool[20];
+        for (int b = 11; b <= 20; b++) steady[b - 1] = true;
+
+        var s = LoopFinder.Suggest(f, steady);
+
+        Assert.NotEmpty(s);
+        Assert.All(s, x => Assert.True(x.StartBar >= 11));
+        Assert.Contains(s, x => x.Seam >= LoopFinder.MinSeam);
+        Assert.All(s, x => Assert.Equal(x.Seam < LoopFinder.MinSeam, x.WeakSeam));
+        for (int i = 0; i < s.Count; i++)
+            for (int j = i + 1; j < s.Count; j++)
+                Assert.False(s[i].StartBar < s[j].StartBar + s[j].Bars && s[j].StartBar < s[i].StartBar + s[i].Bars,
+                    $"{s[i]} overlaps {s[j]}");
+    }
+
     [Fact]
     public void Suggest_SilentBarsAreNeverUsed_AndCalmLandsInQuietSection()
     {
