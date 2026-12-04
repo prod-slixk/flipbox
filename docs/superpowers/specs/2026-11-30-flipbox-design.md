@@ -155,7 +155,7 @@ The prototype's numbers on *Sir Alonne* are the reference results.
     - full/loud: highest RMS
     - sparse: low onset density but high peak-to-mean envelope
 11. **Key.** Chroma averaged over the selection (or the whole song) matched against Krumhansl–Schmuckler major/minor profiles. Show the best key and a confidence; low confidence shows as "key unclear".
-12. **Clean trap tempos.** Song bar length D = beats_per_bar × 60 / BPM. List T in the user's range where one 4/4 bar at T (240/T s) equals D × 2^k for integer k, and mark the primary one. Bars of song and target must coincide exactly.
+12. **Clean trap tempos.** Song bar length D = beats_per_bar × 60 / BPM. List T in the user's range where one 4/4 bar at T (240/T s) equals D × 2^k for integer k, and mark the primary one. Bars of song and target must coincide exactly (to within a few ms when the clean tempo is snapped to a whole BPM, see below).
     - 3/4 at 109.5: 146 (one bar = one bar), 73 (half-time).
     - 4/4 songs: the song BPM and its ×2 / ÷2.
     - **Snap to a whole BPM (user's decision, 2026-12-04):** a clean tempo T snaps to the nearest whole BPM when |T − round(T)| ≤ 0.05 (`SnapToleranceBpm`); otherwise it stays exact, shown to 2 decimals (e.g. 151.37). Producers type a whole BPM into FL, so the snapped tempo is the one shown, named in the filename, clicked in the preview and used as the FL tempo: Sir Alonne's 4/3 × 109.494 = 145.992 becomes 146. At 146 BPM, 0.05 BPM is 0.034%: at most 4.5 ms over 8 bars, 9 ms over 16.

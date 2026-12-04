@@ -298,7 +298,7 @@ public sealed class SelectionTests : IDisposable
     {
         int n = (int)Math.Round(flBars * 240.0 / bpm * sr);
         var audio = new AudioClip(new[] { new float[n], new float[n] }, sr);
-        return new RenderedLoop(audio, audio, 1, 0, 60 / bpm, flBars, bpm);
+        return new RenderedLoop(audio, audio, 1, 0, 60 / bpm, flBars, bpm, flBars * 4);
     }
 
     [Fact]

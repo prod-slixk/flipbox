@@ -79,6 +79,20 @@ public class CleanTempoTests
         // The exact (unsnapped) tempo is the same clean tempo.
         Assert.Equal(8.0, CleanTempoCalculator.FlBars(g, 8, 4.0 / 3 * 109.494));
     }
+    [Fact] public void NearMissTempo_IsNotTheSnappedCleanTempo() {
+        var g = new BeatGrid(109.494, 3, 0);
+        Assert.False(CleanTempoCalculator.IsWholeFlBars(g, 8, 145.95));
+        Assert.NotEqual(8.0, CleanTempoCalculator.FlBars(g, 8, 145.95));
+    }
+    [Fact] public void RangeEdge_SnappedTempoIsInRange() {
+        // Exact clean tempo 170.04 (4/4 at 170.04) is shown as 170, which is inside 120-170.
+        var t = CleanTempoCalculator.Compute(new BeatGrid(170.04, 4, 0), 120, 170);
+        var top = Assert.Single(t, x => x.Exponent == 0);
+        Assert.Equal(170.04, top.ExactBpm, 9);
+        Assert.Equal(170.0, top.Bpm);
+        Assert.True(top.InRange);
+        Assert.True(top.Primary);
+    }
     [Fact] public void PlanStretch_FromSnappedBase_RatioUsesExactBase() {
         var p = CleanTempoCalculator.PlanStretch(new BeatGrid(109.494, 3, 0), 150);
         Assert.Equal(146.0, p.CleanBpm);

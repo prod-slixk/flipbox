@@ -99,6 +99,7 @@ public static class LoopRenderer
         foreach (var ch in faded)
             for (int i = 0; i < ch.Length; i++) ch[i] *= g;
 
-        return new RenderedLoop(fadedClip, new AudioClip(raw, sr), gain, xf, req.Grid.BeatSec / ratio, flBars, cleanBpm);
+        return new RenderedLoop(fadedClip, new AudioClip(raw, sr), gain, xf, req.Grid.BeatSec / ratio, flBars, cleanBpm,
+            req.SongBars * req.Grid.BeatsPerBar);
     }
 }

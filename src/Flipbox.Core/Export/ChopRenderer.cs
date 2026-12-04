@@ -27,10 +27,13 @@ public static class ChopRenderer
         int sr = raw.SampleRate;
         int n = raw.Length;
 
+        // Beat and bar cuts stay on the song's own beats, at most one per song beat (bar): with a snapped clean tempo
+        // the loop can run a few ms past its last song beat, and the last chop absorbs that instead of a sliver chop.
+        int songBars = (loop.SongBeats + Math.Max(1, beatsPerBar) - 1) / Math.Max(1, beatsPerBar);
         var cuts = mode switch
         {
-            ChopMode.Beat => GridCuts(loop.OutputBeatSec, sr, n),
-            ChopMode.Bar => GridCuts(loop.OutputBeatSec * beatsPerBar, sr, n),
+            ChopMode.Beat => GridCuts(loop.OutputBeatSec, sr, n, loop.SongBeats),
+            ChopMode.Bar => GridCuts(loop.OutputBeatSec * beatsPerBar, sr, n, songBars),
             _ => TransientCuts(raw, sr),
         };
 
@@ -61,11 +64,12 @@ public static class ChopRenderer
         return chops;
     }
 
-    private static List<int> GridCuts(double stepSec, int sr, int n)
+    /// <summary>Cuts every <paramref name="stepSec"/> from 0, at most <paramref name="maxCuts"/>, all before <paramref name="n"/>.</summary>
+    private static List<int> GridCuts(double stepSec, int sr, int n, int maxCuts)
     {
         var cuts = new List<int>();
         if (stepSec <= 0) return cuts;
-        for (int k = 0; ; k++)
+        for (int k = 0; k < maxCuts; k++)
         {
             int pos = (int)Math.Round(k * stepSec * sr);
             if (pos >= n) break;

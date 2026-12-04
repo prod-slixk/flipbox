@@ -12,7 +12,7 @@ public class ChopRendererTests
         new LoopRequest(new BeatGrid(109.5, 3, 0.028), 5, 4, 146, false, 0), null);
 
     private static RenderedLoop Synthetic(AudioClip raw, double beatSec) =>
-        new(raw, raw, 1.0, 0, beatSec, 1, 120);
+        new(raw, raw, 1.0, 0, beatSec, 1, 120, (int)Math.Ceiling(raw.DurationSec / beatSec - 1e-9)); // every partial beat counts
 
     [Fact]
     public void Beat_TwelveChopsOfOneBeat()
@@ -31,6 +31,24 @@ public class ChopRendererTests
 
     [Fact]
     public void Bar_FourChops() => Assert.Equal(4, ChopRenderer.Render(Loop(), 3, ChopMode.Bar).Count);
+
+    [Fact]
+    public void SnappedDownCleanTempo_NoSliverChopPastTheLastSongBeat()
+    {
+        // 95.04 BPM 4/4 snaps to 95: 16 FL bars at 95 are 817 samples (17 ms) longer than the 64 song beats.
+        var grid = new BeatGrid(95.04, 4, 0.028);
+        var loop = LoopRenderer.Render(LoopRendererCleanTests.HotNoise(50, 48000),
+            new LoopRequest(grid, 1, 16, 95, false, 0), null);
+        Assert.Equal((int)Math.Round(16 * 240 / 95.0 * 48000), loop.Audio.Length);
+        Assert.Equal(64, loop.SongBeats);
+
+        var beats = ChopRenderer.Render(loop, 4, ChopMode.Beat);
+        Assert.Equal(64, beats.Count);
+        Assert.Equal(loop.Raw.Length, beats.Sum(c => c.Length)); // the last chop absorbs the extra ms
+        var bars = ChopRenderer.Render(loop, 4, ChopMode.Bar);
+        Assert.Equal(16, bars.Count);
+        Assert.Equal(loop.Raw.Length, bars.Sum(c => c.Length));
+    }
 
     [Fact]
     public void Transient_OneChopPerClick_StartingAtZeroCrossingWithin2ms()
