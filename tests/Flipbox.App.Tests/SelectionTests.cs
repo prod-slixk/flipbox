@@ -333,6 +333,63 @@ public sealed class SelectionTests : IDisposable
         Assert.Equal(2, _player.Mixes.Count);
     }
 
+    /// <summary>Final review fix: a clean tempo snapped down to a whole BPM (146.03 shown as 146) makes the cut a
+    /// few ms longer than the song bars, so 8 FL bars from the last 8 bars ran past the end of the file and the
+    /// render threw. The selection now rounds down to the most whole FL bars that fit.</summary>
+    [Fact]
+    public async Task SelectRange_AtTheSongsEnd_SnappedCutPastTheFile_RoundsDown()
+    {
+        var full = TestSignals.ClickTrack(109.52, 3, 0.37, 40);
+        var probe = (await LoadedClip(full)).Session!.Grid;
+        // The file ends 0.5 ms after the end of bar 20.
+        var vm = await LoadedClip(full.Slice(0, (int)Math.Round((probe.BarStartSec(21) + 0.0005) * full.SampleRate)));
+        var g = vm.Session!.Grid;
+        double dur = vm.Session.Clip.DurationSec;
+        Assert.Equal(146.0, vm.ChosenClean!.Bpm);
+        Assert.True(vm.ChosenClean.ExactBpm > 146); // the cut at 146 is longer than the song bars
+        int last = g.BarCount(dur);
+        Assert.True(g.BarStartSec(last - 7) + 8 * 240 / 146.0 > dur); // 8 FL bars from bar last-7 don't fit
+
+        vm.SelectRange(g.BarStartSec(last - 7), dur);
+
+        var sel = vm.Selection!;
+        Assert.Equal(last - 7, sel.StartBar);
+        Assert.InRange(sel.SongBars, 1, 7);
+        Assert.True(sel.StartSec + sel.SongBars * 240 / 146.0 <= dur);
+        Assert.True(sel.StartSec + (sel.SongBars + 1) * 240 / 146.0 > dur); // the most that fit
+        Assert.NotNull(vm.RenderCurrent());
+        Assert.Equal("", vm.ErrorMessage);
+    }
+
+    /// <summary>Final review fix: when not even one whole FL bar fits before the end (the last song bar at the
+    /// half-time clean tempo needs two), say so instead of the renderer's "extends past the end" exception.</summary>
+    [Fact]
+    public async Task SelectRange_AtTheSongsEnd_NothingFits_SaysSo()
+    {
+        var vm = await Loaded(109.5, 3);
+        vm.ChosenClean = vm.Session!.CleanTempos.Single(t => Math.Abs(t.Bpm - 73) < 0.1);
+        var g = vm.Session.Grid;
+        int last = g.BarCount(vm.Session.Clip.DurationSec);
+
+        vm.SelectRange(g.BarStartSec(last) + 0.1, g.BarStartSec(last) + 0.1);
+
+        Assert.NotNull(vm.Selection);
+        Assert.Contains("end of the song", vm.SelectionText);
+        Assert.Null(vm.RenderCurrent());
+        Assert.Contains("end of the song", vm.ErrorMessage);
+        Assert.DoesNotContain("extends past", vm.ErrorMessage);
+
+        vm.ErrorMessage = "";
+        vm.PlayPreviewCommand.Execute(null);
+        Assert.False(vm.IsPreviewOn);
+        Assert.Contains("end of the song", vm.ErrorMessage);
+        Assert.Empty(_player.Mixes);
+
+        vm.ChosenClean = vm.CleanTempos.Single(t => Math.Abs(t.Bpm - 146) < 0.1); // one bar is one FL bar: fits
+        Assert.DoesNotContain("end of the song", vm.SelectionText);
+        Assert.NotNull(vm.RenderCurrent());
+    }
+
     [Fact]
     public async Task Load_StopsThePreviewBeforeTheSlowWork()
     {

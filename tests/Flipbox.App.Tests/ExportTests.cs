@@ -204,6 +204,26 @@ public sealed class ExportTests : IDisposable
     }
 
     [Fact]
+    public async Task Save_NothingFitsBeforeTheSongsEnd_SaysSo_AndWritesNothing()
+    {
+        var root = TempDir();
+        var vm = await Loaded(109.5, 3, outputRoot: root);
+        vm.ChosenClean = vm.Session!.CleanTempos.Single(t => Math.Abs(t.Bpm - 73) < 0.1);
+        var g = vm.Session.Grid;
+        int last = g.BarCount(vm.Session.Clip.DurationSec);
+        vm.SelectRange(g.BarStartSec(last) + 0.1, g.BarStartSec(last) + 0.1);
+
+        vm.SaveLoopCommand.Execute(null);
+        Assert.Contains("end of the song", vm.ErrorMessage);
+        Assert.DoesNotContain("extends past", vm.ErrorMessage);
+        vm.SaveChopsCommand.Execute(ChopMode.Bar);
+        Assert.Contains("end of the song", vm.ErrorMessage);
+
+        Assert.Empty(vm.Tiles);
+        Assert.False(Directory.Exists(root));
+    }
+
+    [Fact]
     public async Task SaveLoop_SameFileAgain_ReplacesItsTile()
     {
         var vm = await Loaded(109.5, 3, outputRoot: TempDir()); var g = vm.Session!.Grid;

@@ -162,6 +162,20 @@ public class LoopRendererCleanTests
     }
 
     [Fact]
+    public void FitsSource_MatchesWhatRenderAccepts()
+    {
+        var req = Req();
+        int s = (int)Math.Round(req.Grid.BarStartSec(5) * 44100);
+        Assert.True(LoopRenderer.FitsSource(req, s + 579945, 44100));
+        Assert.False(LoopRenderer.FitsSource(req, s + 579945 - 1, 44100));
+        // Snapped down (exact 146.04 shown as 146): the cut is longer than the 8 song bars it starts from.
+        var grid = new BeatGrid(109.53, 3, 0.028);
+        int start = (int)Math.Round(grid.BarStartSec(5) * 48000), songBars = (int)Math.Round(8 * grid.BarSec * 48000);
+        Assert.False(LoopRenderer.FitsSource(new LoopRequest(grid, 5, 8, 146, false, 0), start + songBars, 48000));
+        Assert.True(LoopRenderer.FitsSource(new LoopRequest(grid, 5, 8, 146, false, 0), start + 631233, 48000));
+    }
+
+    [Fact]
     public void Clean_MonoSource_ExportsIdenticalStereo()
     {
         var r = LoopRenderer.Render(HotNoise(50, channels: 1), Req(), null);

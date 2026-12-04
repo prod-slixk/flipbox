@@ -77,6 +77,7 @@ public partial class MainViewModel
     private async Task ExportAsync(string progress, string failure, Func<ExportJob, RenderedLoop, ExportTile> save)
     {
         if (IsBusy || Session is not { } session || Snapshot is not { } snapshot || Selection is not { } sel) return;
+        if (ShowNoFit()) return;
         if (CurrentRequest() is not { } request)
         {
             ErrorMessage = "Choose a clean tempo, or switch to Stretched, to save this loop.";

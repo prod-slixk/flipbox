@@ -2,6 +2,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Flipbox.Core.Analysis;
+using Flipbox.Core.Audio;
 using Flipbox.Core.Export;
 using Flipbox.Core.Session;
 
@@ -20,6 +21,11 @@ public partial class MainViewModel
 
     private Span? _span;
     private double _songDurationSec;
+    private long _songSamples;
+    private int _songSampleRate;
+    /// <summary>Why the selection can't be cut (not even one whole FL bar fits before the end of the song); empty
+    /// when it can. While set, there is no loop to preview or save.</summary>
+    private string _noFitText = "";
     /// <summary>Set while <see cref="Refresh"/> writes the tempo settings, so their change hooks don't re-enter it.</summary>
     private bool _refreshing;
 
@@ -84,7 +90,8 @@ public partial class MainViewModel
     /// Selects the bars between <paramref name="startSec"/> and <paramref name="endSec"/>: both ends snap to the
     /// nearest bar start (a click, start = end, selects the bar it falls in), at least 1 bar, inside the song. If any
     /// selected bar is unsteady, the grid is re-detected for the range (<see cref="SongSession.LocalGrid"/>) and the
-    /// selection snaps to that instead. The bar count is then rounded up so the loop is whole FL bars.
+    /// selection snaps to that instead. The bar count is then rounded up so the loop is whole FL bars (down, at the
+    /// end of the song, to the most whole FL bars that fit).
     /// </summary>
     public void SelectRange(double startSec, double endSec)
     {
@@ -214,11 +221,14 @@ public partial class MainViewModel
     }
 
     /// <summary>A new song: no selection, preview off, default settings (chosen when its snapshot is shown).</summary>
-    private void ResetLoopState(double songDurationSec)
+    private void ResetLoopState(AudioClip song)
     {
         StopPreview();
-        _songDurationSec = songDurationSec;
+        _songDurationSec = song.DurationSec;
+        _songSamples = song.Length;
+        _songSampleRate = song.SampleRate;
         _span = null;
+        _noFitText = "";
         _refreshing = true;
         try
         {
@@ -269,6 +279,7 @@ public partial class MainViewModel
                 CleanTempos = Array.Empty<CleanTempo>();
                 ChosenClean = null;
                 StretchWarning = "";
+                _noFitText = "";
                 Selection = null;
             }
             else
@@ -288,7 +299,12 @@ public partial class MainViewModel
                 StretchWarning = plan.Warn
                     ? $"⚠ {plan.PercentChange.ToString("+0.0;-0.0", CultureInfo.InvariantCulture)}%"
                     : "";
-                Selection = span is null ? null : Rounded(span);
+                var (selection, fits) = span is null ? (null, true) : Rounded(span);
+                _noFitText = fits || selection is null
+                    ? ""
+                    : $"No whole FL bar from bar {selection.StartBar} fits before the end of the song at "
+                      + $"{CleanTempoCalculator.FormatBpm(CutCleanBpm(selection.Grid) ?? 0)} BPM: start the selection earlier.";
+                Selection = selection;
             }
         }
         finally { _refreshing = false; }
@@ -308,23 +324,40 @@ public partial class MainViewModel
     private double? CutCleanBpm(BeatGrid grid) =>
         UseStretch ? CleanTempoCalculator.PlanStretch(grid, StretchTarget).CleanBpm : ChosenClean?.Bpm;
 
-    /// <summary><paramref name="span"/> with its bar count rounded up to whole FL bars at the cut's clean tempo
-    /// (down instead if rounding up would run past the song's end, as long as that leaves at least one FL bar).</summary>
-    private Selection Rounded(Span span)
+    /// <summary>
+    /// <paramref name="span"/> with its bar count rounded up to whole FL bars at the cut's clean tempo, as long as
+    /// the cut fits in the file; else down to the most whole FL bars that fit (a clean tempo snapped to a whole BPM
+    /// can make the cut run a few ms past the song bars, and so past the end of the file). <c>Fits</c> is false when
+    /// not even one whole FL bar fits: the selection is then rounded up as picked, and can't be cut.
+    /// </summary>
+    private (Selection Selection, bool Fits) Rounded(Span span)
     {
         int bars = span.Bars;
-        if (CutCleanBpm(span.Grid) is double clean && !CleanTempoCalculator.IsWholeFlBars(span.Grid, bars, clean))
+        bool fits = true;
+        if (CutCleanBpm(span.Grid) is double clean)
         {
             bool Whole(int n) => CleanTempoCalculator.IsWholeFlBars(span.Grid, n, clean);
-            int up = bars;
-            while (!Whole(up) && up < span.Bars + 64) up++;
-            int down = bars;
-            while (down > 0 && !Whole(down)) down--;
-            int songBars = span.Grid.BarCount(_songDurationSec) - span.StartBar + 1;
-            bars = up <= songBars || down < 1 ? up : down;
+            bool Ok(int n) => Whole(n) && FitsSong(span, n, clean);
+            if (!Ok(bars))
+            {
+                int up = bars;
+                while (!Whole(up) && up < span.Bars + 64) up++;
+                int down = bars - 1;
+                while (down >= 1 && !Ok(down)) down--;
+                if (Ok(up)) bars = up;
+                else if (down >= 1) bars = down;
+                else (bars, fits) = (up, false);
+            }
         }
-        return new Selection(span.Grid, span.StartBar, bars, span.Label, span.Local);
+        return (new Selection(span.Grid, span.StartBar, bars, span.Label, span.Local), fits);
     }
+
+    /// <summary>Whether <paramref name="bars"/> song bars from the span's start, cut as whole FL bars at
+    /// <paramref name="clean"/> (or stretched from it), lie inside the song's audio.</summary>
+    private bool FitsSong(Span span, int bars, double clean) =>
+        _songSampleRate <= 0 || LoopRenderer.FitsSource(
+            new LoopRequest(span.Grid, span.StartBar, bars, UseStretch ? StretchTarget : clean, UseStretch, 0),
+            _songSamples, _songSampleRate);
 
     private void RebuildSuggestionRows()
     {
@@ -360,6 +393,8 @@ public partial class MainViewModel
         }
         if (sel.LocalGrid)
             text += $" · local grid {sel.Grid.Bpm.ToString("0.#", CultureInfo.InvariantCulture)} BPM {sel.Grid.BeatsPerBar}/4";
+        if (_noFitText.Length > 0)
+            text += " · too close to the end of the song for a whole FL bar";
         return text;
     }
 

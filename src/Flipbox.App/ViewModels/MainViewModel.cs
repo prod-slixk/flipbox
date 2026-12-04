@@ -135,7 +135,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             });
             // Publish the new song's state before Session itself, so a Session listener never sees the old song's.
             _gridEditedByUser = false;
-            ResetLoopState(opened!.Clip.DurationSec);
+            ResetLoopState(opened!.Clip);
             Peaks = peaks;
             Show(opened.Snapshot);
             SongInfo = $"{Path.GetFileName(path)} · {FormatDuration(opened.Clip.DurationSec)}";

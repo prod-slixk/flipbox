@@ -49,13 +49,22 @@ public partial class MainViewModel
     [RelayCommand(CanExecute = nameof(CanPreview))]
     private void PlayPreview()
     {
-        if (Selection is null) return;
+        if (Selection is null || ShowNoFit()) return;
         IsPreviewOn = true;
         _previewJob = null; // render afresh even if this loop was playing
         RestartPreview();
     }
 
     private bool CanPreview() => Selection is not null;
+
+    /// <summary>With a selection that can't be cut before the end of the song, says why in
+    /// <see cref="ErrorMessage"/> and returns true.</summary>
+    private bool ShowNoFit()
+    {
+        if (Selection is null || _noFitText.Length == 0) return false;
+        ErrorMessage = _noFitText;
+        return true;
+    }
 
     [RelayCommand]
     private void StopPreview()
@@ -68,11 +77,13 @@ public partial class MainViewModel
     /// <summary>
     /// The current loop rendered exactly as it will be saved: the selection's own grid and bars, at
     /// <see cref="ChosenClean"/> (clean) or <see cref="StretchTarget"/> (stretched), with <see cref="Pitch"/>.
-    /// Null with no selection; on a render error sets <see cref="ErrorMessage"/> and returns null.
+    /// Null with no selection; on a render error, or a selection that can't be cut before the end of the song, sets
+    /// <see cref="ErrorMessage"/> and returns null.
     /// Runs on the calling thread (a stretched 8-bar render takes most of a second).
     /// </summary>
     public RenderedLoop? RenderCurrent()
     {
+        if (ShowNoFit()) return null;
         if (Session is not { } session || CurrentRequest() is not { } request) return null;
         try { return Render(session.Clip, request); }
         catch (ArgumentException e)
@@ -95,9 +106,11 @@ public partial class MainViewModel
         _player = null;
     }
 
+    /// <summary>The loop to render; null with no selection, no clean tempo chosen, or a selection that can't be cut
+    /// before the end of the song (<see cref="_noFitText"/>).</summary>
     private LoopRequest? CurrentRequest()
     {
-        if (Selection is not { } sel) return null;
+        if (Selection is not { } sel || _noFitText.Length > 0) return null;
         if (UseStretch) return new LoopRequest(sel.Grid, sel.StartBar, sel.SongBars, StretchTarget, true, Pitch);
         return ChosenClean is { } clean
             ? new LoopRequest(sel.Grid, sel.StartBar, sel.SongBars, clean.Bpm, false, Pitch)

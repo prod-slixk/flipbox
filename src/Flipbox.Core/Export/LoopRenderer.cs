@@ -39,7 +39,6 @@ public static class LoopRenderer
         // snapped clean tempo, the ratio comes from its exact tempo, which the song bars really play at.
         var plan = req.Stretch ? CleanTempoCalculator.PlanStretch(req.Grid, req.TargetBpm) : null;
         double cleanBpm = plan?.CleanBpm ?? req.TargetBpm;
-        double sourceBpm = plan?.ExactCleanBpm ?? req.TargetBpm;
         double ratio = plan?.Ratio ?? 1.0;
         if (!CleanTempoCalculator.IsWholeFlBars(req.Grid, req.SongBars, cleanBpm))
             throw new ArgumentException(
@@ -48,8 +47,7 @@ public static class LoopRenderer
 
         int sr = source.SampleRate;
         int flBars = (int)Math.Round(CleanTempoCalculator.FlBars(req.Grid, req.SongBars, cleanBpm));
-        long s = (long)Math.Round(req.Grid.BarStartSec(req.StartBar) * sr);
-        long songLen = (long)Math.Round(flBars * 240.0 / sourceBpm * sr);
+        var (s, songLen) = SourceRange(req, sr);
         if (s < 0 || s + songLen > source.Length)
             throw new ArgumentException("The requested loop extends past the end of the source audio.", nameof(req));
 
@@ -120,5 +118,26 @@ public static class LoopRenderer
 
         return new RenderedLoop(fadedClip, new AudioClip(raw, sr), gain, xf, req.Grid.BeatSec / ratio, flBars, cleanBpm,
             req.SongBars * req.Grid.BeatsPerBar);
+    }
+
+    /// <summary>Whether the song audio a render of <paramref name="req"/> cuts lies inside a source of
+    /// <paramref name="sourceLength"/> samples at <paramref name="sampleRate"/> (<see cref="Render"/> throws if not).
+    /// A clean cut at a clean tempo snapped down to a whole BPM is a few ms longer than its song bars, so it can run
+    /// past the end of the file even when the song bars fit. <paramref name="req"/> must be whole FL bars.</summary>
+    public static bool FitsSource(LoopRequest req, long sourceLength, int sampleRate)
+    {
+        var (s, songLen) = SourceRange(req, sampleRate);
+        return s >= 0 && s + songLen <= sourceLength;
+    }
+
+    /// <summary>First sample and length of the song audio <paramref name="req"/> cuts: whole FL bars at the clean
+    /// tempo as shown (clean), or at the exact clean tempo the song bars play at (stretch).</summary>
+    private static (long Start, long Length) SourceRange(LoopRequest req, int sr)
+    {
+        var plan = req.Stretch ? CleanTempoCalculator.PlanStretch(req.Grid, req.TargetBpm) : null;
+        double cleanBpm = plan?.CleanBpm ?? req.TargetBpm;
+        double sourceBpm = plan?.ExactCleanBpm ?? req.TargetBpm;
+        int flBars = (int)Math.Round(CleanTempoCalculator.FlBars(req.Grid, req.SongBars, cleanBpm));
+        return ((long)Math.Round(req.Grid.BarStartSec(req.StartBar) * sr), (long)Math.Round(flBars * 240.0 / sourceBpm * sr));
     }
 }
