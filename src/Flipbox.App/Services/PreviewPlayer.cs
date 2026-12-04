@@ -3,15 +3,31 @@ using NAudio.Wave;
 
 namespace Flipbox.App.Services;
 
-/// <summary>Plays a rendered loop on repeat (the view model talks to this, so tests can stand in a fake).</summary>
+/// <summary>
+/// A loop ready to play: <paramref name="Interleaved"/> is <see cref="PreviewPlayer.BuildMix"/> of the other values.
+/// Building it touches every sample (a 16-bar loop at 73 BPM is ~2.5 M frames), so <see cref="Build"/> is meant to
+/// run off the UI thread, leaving only the device open/start for <see cref="ILoopPlayer.Play"/>.
+/// </summary>
+public sealed record PreviewMix(RenderedLoop Loop, double ClickBpm, bool Click, float[] Interleaved)
+{
+    public int SampleRate => Loop.Audio.SampleRate;
+
+    public static PreviewMix Build(RenderedLoop loop, double clickBpm, bool click) =>
+        new(loop, clickBpm, click, PreviewPlayer.BuildMix(loop, clickBpm, click));
+}
+
+/// <summary>Plays a loop on repeat (the view model talks to this, so tests can stand in a fake).</summary>
 public interface ILoopPlayer : IDisposable
 {
-    /// <summary>Stops whatever is playing and starts <paramref name="loop"/> on repeat, with a click on every beat
-    /// at <paramref name="clickBpm"/> (4/4) when <paramref name="click"/> is set.</summary>
-    void Play(RenderedLoop loop, double clickBpm, bool click);
+    /// <summary>Stops whatever is playing and starts <paramref name="mix"/> on repeat.</summary>
+    void Play(PreviewMix mix);
 
     /// <summary>Stops playback and closes the audio device. Safe to call when nothing plays.</summary>
     void Stop();
+
+    /// <summary>Playback stopped on its own (e.g. the audio device was unplugged); the device is already closed.
+    /// May be raised on any thread. Not raised by <see cref="Stop"/>, <see cref="Play"/> or Dispose.</summary>
+    event EventHandler<Exception>? Failed;
 }
 
 /// <summary>
@@ -33,15 +49,22 @@ public sealed class PreviewPlayer : ILoopPlayer
     private WaveOutEvent? _out;
     private bool _disposed;
 
-    public void Play(RenderedLoop loop, double clickBpm, bool click)
+    public event EventHandler<Exception>? Failed;
+
+    /// <summary>Builds the mix on the calling thread, then plays it. Prefer <see cref="PreviewMix.Build"/> off the UI
+    /// thread and <see cref="Play(PreviewMix)"/>, as the view model does.</summary>
+    public void Play(RenderedLoop loop, double clickBpm, bool click) => Play(PreviewMix.Build(loop, clickBpm, click));
+
+    public void Play(PreviewMix mix)
     {
-        ArgumentNullException.ThrowIfNull(loop);
-        var provider = new LoopProvider(BuildMix(loop, clickBpm, click), loop.Audio.SampleRate);
+        ArgumentNullException.ThrowIfNull(mix);
+        var provider = new LoopProvider(mix.Interleaved, mix.SampleRate);
         lock (_lock)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             StopLocked();
             var output = new WaveOutEvent { DesiredLatency = 150 };
+            output.PlaybackStopped += OnPlaybackStopped;
             try
             {
                 output.Init(provider, convertTo16Bit: true);
@@ -49,11 +72,33 @@ public sealed class PreviewPlayer : ILoopPlayer
             }
             catch
             {
+                output.PlaybackStopped -= OnPlaybackStopped;
                 output.Dispose();
                 throw;
             }
             _out = output;
         }
+    }
+
+    /// <summary>
+    /// NAudio reports device errors (e.g. headphones unplugged) only through PlaybackStopped. A stop of the current
+    /// output that <see cref="Stop"/> didn't ask for closes it and raises <see cref="Failed"/>; the event of an output
+    /// already stopped or replaced is ignored. Raised on the thread NAudio uses: the UI thread when the output was
+    /// created there, else its playback thread.
+    /// </summary>
+    private void OnPlaybackStopped(object? sender, StoppedEventArgs e)
+    {
+        WaveOutEvent output;
+        lock (_lock)
+        {
+            if (_out is null || !ReferenceEquals(sender, _out)) return;
+            output = _out;
+            _out = null;
+        }
+        output.PlaybackStopped -= OnPlaybackStopped;
+        try { output.Dispose(); }
+        catch (Exception) { /* the device is gone already; nothing more to close */ }
+        Failed?.Invoke(this, e.Exception ?? new InvalidOperationException("Playback stopped unexpectedly."));
     }
 
     public void Stop()
@@ -75,6 +120,7 @@ public sealed class PreviewPlayer : ILoopPlayer
         var output = _out;
         _out = null;
         if (output is null) return;
+        output.PlaybackStopped -= OnPlaybackStopped; // a deliberate stop is not a failure
         output.Stop();
         output.Dispose();
     }

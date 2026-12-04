@@ -111,10 +111,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>
     /// Opens and analyses <paramref name="path"/> in the background, reporting progress in <see cref="ProgressText"/>.
     /// On failure sets <see cref="ErrorMessage"/> and keeps the song that was open (if any). Ignored while busy.
+    /// The preview stops as the load starts (the old song shouldn't play, or finish a render, during the load).
     /// </summary>
     public async Task LoadAsync(string path)
     {
         if (IsBusy) return;
+        StopPreview();
         ErrorMessage = "";
         IsBusy = true;
         ProgressText = "Opening the song";

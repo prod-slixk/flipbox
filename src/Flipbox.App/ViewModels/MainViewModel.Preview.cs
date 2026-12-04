@@ -19,6 +19,8 @@ public partial class MainViewModel
     private PreviewJob? _previewJob;
     private bool _previewLoopRunning;
     private bool _disposed;
+    /// <summary>Plays started so far, to tell a failure of the current play from one of a replaced play.</summary>
+    private int _playCount;
 
     /// <summary>The preview is on: the selection loops, and every committed change re-renders it.</summary>
     [ObservableProperty]
@@ -84,7 +86,11 @@ public partial class MainViewModel
         if (_disposed) return;
         _disposed = true;
         StopPreview();
-        _player?.Dispose();
+        if (_player is { } player)
+        {
+            player.Failed -= OnPlayerFailed;
+            player.Dispose();
+        }
         _player = null;
     }
 
@@ -98,6 +104,22 @@ public partial class MainViewModel
     }
 
     private static RenderedLoop Render(AudioClip clip, LoopRequest request) => LoopRenderer.Render(clip, request, Processor);
+
+    /// <summary>
+    /// The player stopped on its own (e.g. the audio device was unplugged): show why and turn the preview off. The
+    /// event may come from any thread, so the handling is posted to the UI thread; a failure of a play that has
+    /// since been replaced is ignored.
+    /// </summary>
+    private void OnPlayerFailed(object? sender, Exception e)
+    {
+        int failedPlay = Volatile.Read(ref _playCount);
+        _runOnUi(() =>
+        {
+            if (_disposed || failedPlay != _playCount || !IsPreviewOn) return;
+            ErrorMessage = $"The preview stopped: {e.Message}";
+            StopPreview();
+        });
+    }
 
     /// <summary>
     /// With the preview on, starts the current loop if it differs from the one playing: the old one stops at once,
@@ -132,9 +154,15 @@ public partial class MainViewModel
         {
             while (_previewJob is { } job)
             {
-                RenderedLoop? loop = null;
+                // The mix (interleave + click) touches every sample too, so it is built in the background as well:
+                // only opening and starting the device happen on the UI thread.
+                PreviewMix? mix = null;
                 Exception? error = null;
-                try { await _runInBackground(() => loop = Render(job.Clip, job.Request)); }
+                try
+                {
+                    await _runInBackground(() =>
+                        mix = PreviewMix.Build(Render(job.Clip, job.Request), job.Request.TargetBpm, job.Click));
+                }
                 catch (Exception e) { error = e; }
                 if (job != _previewJob) continue; // changed while rendering: render the latest state
                 if (error is not null)
@@ -146,8 +174,13 @@ public partial class MainViewModel
                 try
                 {
                     if (_disposed) break;
-                    _player ??= _playerFactory();
-                    _player.Play(loop!, job.Request.TargetBpm, job.Click);
+                    if (_player is null)
+                    {
+                        _player = _playerFactory();
+                        _player.Failed += OnPlayerFailed;
+                    }
+                    _playCount++;
+                    _player.Play(mix!);
                 }
                 catch (Exception e)
                 {

@@ -301,13 +301,73 @@ public sealed class SelectionTests : IDisposable
         return new RenderedLoop(audio, audio, 1, 0, 60 / bpm, flBars, bpm);
     }
 
+    [Fact]
+    public async Task PreviewMix_IsBuiltBeforePlay_WithTheLoopsClick()
+    {
+        var vm = await Loaded(109.5, 3);
+        var g = vm.Session!.Grid; vm.SelectRange(g.BarStartSec(5), g.BarStartSec(9));
+        vm.PlayPreviewCommand.Execute(null);
+        var mix = Assert.Single(_player.Mixes);
+        Assert.Equal(PreviewPlayer.BuildMix(mix.Loop, mix.ClickBpm, mix.Click), mix.Interleaved);
+        Assert.Equal(mix.Loop.Audio.SampleRate, mix.SampleRate);
+    }
+
+    [Fact]
+    public async Task PlayerFailure_ShowsTheError_AndTurnsThePreviewOff()
+    {
+        var vm = await Loaded(109.5, 3);
+        var g = vm.Session!.Grid; vm.SelectRange(g.BarStartSec(5), g.BarStartSec(9));
+        vm.PlayPreviewCommand.Execute(null);
+        Assert.True(vm.IsPreviewOn);
+        int stops = _player.Stops;
+
+        _player.Fail(new InvalidOperationException("The audio device was removed."));
+
+        Assert.False(vm.IsPreviewOn);
+        Assert.Contains("The audio device was removed.", vm.ErrorMessage);
+        Assert.True(_player.Stops > stops);
+        Assert.NotNull(vm.Selection); // only the preview stops
+
+        vm.PlayPreviewCommand.Execute(null); // and it can be started again
+        Assert.True(vm.IsPreviewOn);
+        Assert.Equal(2, _player.Mixes.Count);
+    }
+
+    [Fact]
+    public async Task Load_StopsThePreviewBeforeTheSlowWork()
+    {
+        var vm = await Loaded(109.5, 3);
+        var g = vm.Session!.Grid; vm.SelectRange(g.BarStartSec(5), g.BarStartSec(9));
+        vm.PlayPreviewCommand.Execute(null);
+        int stops = _player.Stops;
+        (bool PreviewOn, int Stops)? whenBusy = null;
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MainViewModel.IsBusy) && vm.IsBusy) whenBusy = (vm.IsPreviewOn, _player.Stops);
+        };
+
+        var bad = TempPath(".mp3");
+        File.WriteAllText(bad, "not audio");
+        await vm.LoadAsync(bad); // fails: the old song stays open, but its preview was stopped as the load began
+
+        Assert.Equal(false, whenBusy?.PreviewOn);
+        Assert.True(whenBusy?.Stops > stops);
+        Assert.False(vm.IsPreviewOn);
+        Assert.NotEqual("", vm.ErrorMessage);
+        Assert.NotNull(vm.Selection);
+    }
+
     private sealed class FakePlayer : ILoopPlayer
     {
-        public List<(RenderedLoop Loop, double ClickBpm, bool Click)> Plays { get; } = new();
+        public List<PreviewMix> Mixes { get; } = new();
+        public List<(RenderedLoop Loop, double ClickBpm, bool Click)> Plays =>
+            Mixes.Select(m => (m.Loop, m.ClickBpm, m.Click)).ToList();
         public int Stops { get; private set; }
         public bool Disposed { get; private set; }
-        public void Play(RenderedLoop loop, double clickBpm, bool click) => Plays.Add((loop, clickBpm, click));
+        public event EventHandler<Exception>? Failed;
+        public void Play(PreviewMix mix) => Mixes.Add(mix);
         public void Stop() => Stops++;
         public void Dispose() => Disposed = true;
+        public void Fail(Exception e) => Failed?.Invoke(this, e);
     }
 }
