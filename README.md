@@ -8,7 +8,7 @@ Flipbox is a Windows app that turns songs into trap-ready loops for FL Studio. O
   loop lines up with the FL Studio grid without being stretched; or time-stretches it to any tempo you choose
 - previews the loop on repeat, optionally pitch-shifted
 - saves the loop, or its chops (per beat, per bar or per hit), as 24-bit WAV files at the song's own sample rate,
-  named like `Song - dark-calm 8 bars 146bpm Dmin [clean].wav`
+  named like `Song - dark-calm 8 bars 146bpm Dmin from 1m19s [clean].wav`
 - lets you drag the saved files straight onto FL Studio's playlist or channel rack
 
 Everything runs offline. Flipbox is an independent project; it is not affiliated with, endorsed by or sponsored by

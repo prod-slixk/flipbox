@@ -114,8 +114,8 @@ public sealed class ExportTests : IDisposable
         Assert.Equal(Enumerable.Range(1, 12).Select(i => $"{i:00}.wav"), tile.Paths.Select(Path.GetFileName));
         Assert.All(tile.Paths, p => Assert.True(File.Exists(p)));
         var folder = Path.GetFileName(Path.GetDirectoryName(tile.Paths[0]))!;
-        Assert.EndsWith(" - custom chops (beat)", folder);
-        Assert.Equal(FileNamer.ChopFolderName(vm.Session.SongName, LoopLabel.Custom, ChopMode.Beat), folder);
+        Assert.Matches(@" - custom chops \(beat\) from 0m[0-9]{2}s$", folder);
+        Assert.Equal(FileNamer.ChopFolderName(vm.Session.SongName, LoopLabel.Custom, ChopMode.Beat, g.BarStartSec(5)), folder);
     }
 
     [Fact]
@@ -169,6 +169,40 @@ public sealed class ExportTests : IDisposable
         Assert.Equal("FileNotFoundException", MainViewModel.RenderErrorText(new FileNotFoundException("", "other.dll")));
     }
 
+    /// <summary>Final review fix: two different sections with the same label and length used to get the same loop
+    /// name and chop folder, so the second save overwrote the first loop, deleted the first chop set and dropped
+    /// its tile.</summary>
+    [Fact]
+    public async Task Save_TwoDifferentSelections_SameLabelAndLength_KeepBoth()
+    {
+        var vm = await Loaded(109.5, 3, outputRoot: TempDir()); var g = vm.Session!.Grid;
+        vm.SelectRange(g.BarStartSec(5), g.BarStartSec(9));
+        vm.SaveLoopCommand.Execute(null);
+        vm.SaveChopsCommand.Execute(ChopMode.Beat);
+        vm.SelectRange(g.BarStartSec(13), g.BarStartSec(17));
+        vm.SaveLoopCommand.Execute(null);
+        vm.SaveChopsCommand.Execute(ChopMode.Beat);
+
+        Assert.Equal("", vm.ErrorMessage);
+        Assert.Equal(4, vm.Tiles.Count);
+        var loops = vm.Tiles.Where(t => t.Paths.Count == 1).Select(t => t.Paths[0]).ToList();
+        Assert.Equal(2, loops.Count);
+        Assert.NotEqual(loops[0], loops[1]);
+        Assert.All(loops, p => Assert.True(File.Exists(p)));
+        Assert.All(loops, p => Assert.Matches(@" - custom 4 bars 146bpm .*from 0m[0-9]{2}s \[clean\]\.wav$", Path.GetFileName(p)));
+
+        var sets = vm.Tiles.Where(t => t.Paths.Count > 1).ToList();
+        Assert.Equal(2, sets.Count);
+        var folders = sets.Select(t => Path.GetDirectoryName(t.Paths[0])!).ToList();
+        Assert.NotEqual(folders[0], folders[1]);
+        foreach (var (set, folder) in sets.Zip(folders))
+        {
+            Assert.Equal(12, set.Paths.Count);
+            Assert.All(set.Paths, p => Assert.True(File.Exists(p)));
+            Assert.Equal(12, Directory.GetFiles(folder, "*.wav").Length);
+        }
+    }
+
     [Fact]
     public async Task SaveLoop_SameFileAgain_ReplacesItsTile()
     {
@@ -216,9 +250,9 @@ public sealed class ExportTests : IDisposable
         vm.SaveLoopCommand.Execute(null);
 
         var expected = FileNamer.LoopFileName(vm.Session.SongName, LoopLabel.Custom, 4, vm.ChosenClean!.Bpm,
-            key.Transposed(2), false, 2);
+            key.Transposed(2), false, 2, g.BarStartSec(5));
         Assert.Equal(expected, Path.GetFileName(vm.Tiles.Single().Paths.Single()));
-        Assert.Contains(" Dmaj [clean +2st].wav", expected);
+        Assert.Matches(@" Dmaj from 0m[0-9]{2}s \[clean \+2st\]\.wav$", expected);
     }
 
     [Fact]

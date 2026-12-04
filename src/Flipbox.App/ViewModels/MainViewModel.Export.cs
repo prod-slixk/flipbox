@@ -17,7 +17,11 @@ public partial class MainViewModel
 {
     /// <summary>What the background save needs, read on the UI thread when the save starts.</summary>
     private sealed record ExportJob(AudioClip Clip, LoopRequest Request, string Song, LoopLabel Label, KeyResult Key,
-        string OutputRoot);
+        string OutputRoot)
+    {
+        /// <summary>Where the section starts in the song, on the selection's own grid (named in the file).</summary>
+        public double StartSec => Request.Grid.BarStartSec(Request.StartBar);
+    }
 
     /// <summary>Saved loops and chop sets, newest first. Saving the same file again replaces its tile.</summary>
     public ObservableCollection<ExportTile> Tiles { get; } = new();
@@ -40,26 +44,28 @@ public partial class MainViewModel
 
     /// <summary>
     /// Renders the selection as previewed (<see cref="RenderCurrent"/>'s request) in the background and saves it as
-    /// <c>&lt;song&gt; - &lt;label&gt; &lt;N&gt; bars &lt;BPM&gt;bpm &lt;Key&gt; [clean|stretched].wav</c>: N whole FL
-    /// bars at the clean tempo the loop is cut at, the BPM it plays at (the stretch target or the clean tempo), and
-    /// the selection's key moved by <see cref="Pitch"/> (left out when unclear).
+    /// <c>&lt;song&gt; - &lt;label&gt; &lt;N&gt; bars &lt;BPM&gt;bpm &lt;Key&gt; from &lt;m&gt;m&lt;ss&gt;s
+    /// [clean|stretched].wav</c>: N whole FL bars at the clean tempo the loop is cut at, the BPM it plays at (the
+    /// stretch target or the clean tempo), the selection's key moved by <see cref="Pitch"/> (left out when unclear),
+    /// and where the section starts in the song (so a different section never replaces this file).
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanSave))]
     private Task SaveLoop() => ExportAsync("Saving the loop", "Couldn't save the loop", (job, loop) =>
     {
         var name = FileNamer.LoopFileName(job.Song, job.Label, loop.FlBars, job.Request.TargetBpm, job.Key,
-            job.Request.Stretch, job.Request.PitchSemitones);
+            job.Request.Stretch, job.Request.PitchSemitones, job.StartSec);
         var path = Exporter.SaveLoop(job.OutputRoot, job.Song, name, loop.Audio);
         return new ExportTile(TileTitle(job.Song, Path.GetFileNameWithoutExtension(name)), new[] { path });
     });
 
     /// <summary>Renders the selection as <see cref="SaveLoopCommand"/> does and saves its chops (01.wav, 02.wav …)
-    /// in <c>&lt;song&gt; - &lt;label&gt; chops (&lt;mode&gt;)</c>, replacing an earlier set there.</summary>
+    /// in <c>&lt;song&gt; - &lt;label&gt; chops (&lt;mode&gt;) from &lt;m&gt;m&lt;ss&gt;s</c>, replacing an earlier set
+    /// of the same section there.</summary>
     [RelayCommand(CanExecute = nameof(CanSave))]
     private Task SaveChops(ChopMode mode) => ExportAsync("Saving the chops", "Couldn't save the chops", (job, loop) =>
     {
         var chops = ChopRenderer.Render(loop, job.Request.Grid.BeatsPerBar, mode);
-        var folder = FileNamer.ChopFolderName(job.Song, job.Label, mode);
+        var folder = FileNamer.ChopFolderName(job.Song, job.Label, mode, job.StartSec);
         var paths = Exporter.SaveChops(job.OutputRoot, job.Song, folder, chops);
         return new ExportTile($"{TileTitle(job.Song, folder)} · {paths.Count} files", paths);
     });

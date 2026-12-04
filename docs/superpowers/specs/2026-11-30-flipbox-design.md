@@ -113,7 +113,7 @@ My calls (open to correction):
 - **Stretch warning threshold:** ±8%.
 - **Default trap tempo range for suggestions:** 120–170 BPM, editable.
 - **Default output folder:** `Documents\Flipbox\<song name>\`, changeable and remembered.
-- **Filename pattern:** `<song> - <label> <N> bars <BPM>bpm <Key> [clean|stretched].wav`. Chops go in `<song> - <label> chops (<mode>)\01.wav, 02.wav …`.
+- **Filename pattern (final review fix):** `<song> - <label> <N> bars <BPM>bpm <Key> from <m>m<ss>s [clean|stretched].wav`. Chops go in `<song> - <label> chops (<mode>) from <m>m<ss>s\01.wav, 02.wav …`. `from 1m17s` is where the section starts in the song (minutes and whole seconds, two-digit seconds: `from 0m05s`), taken from the selection's own grid. Two different sections with the same label and length therefore never share a name; saving the same section again with the same settings replaces its own file or set.
 - **Libraries:**
   - **NAudio** (MIT) for decoding (Media Foundation) and playback.
   - **SoundTouch** (LGPL-2.1, through a .NET wrapper) for time-stretch and pitch-shift.
