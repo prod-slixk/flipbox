@@ -7,11 +7,45 @@ public static class WavWriter
     /// <summary>Clamps to [-1, 1] and scales to a signed 24-bit integer.</summary>
     public static int Quantize24(float x) => (int)Math.Round(Math.Clamp(x, -1f, 1f) * 8388607.0);
 
-    /// <summary>Writes a canonical 44-byte-header PCM WAV with little-endian interleaved 24-bit samples.</summary>
-    public static void Write24(string path, AudioClip clip)
+    /// <summary>Temporary files and folders made while saving start with this (and are removed when done).</summary>
+    internal const string TempPrefix = "~flipbox-";
+
+    /// <summary>
+    /// Writes a canonical 44-byte-header PCM WAV with little-endian interleaved 24-bit samples. The file is written
+    /// in full to a temporary file next to <paramref name="path"/> and then moved over it, so a failure (a full disk,
+    /// an I/O error) leaves an earlier file at <paramref name="path"/> as it was.
+    /// </summary>
+    public static void Write24(string path, AudioClip clip) => WriteReplacing(path, TempSibling(path), s => Write24(s, clip));
+
+    /// <summary>A new temporary file path in the folder of <paramref name="path"/>, shorter than any real name.</summary>
+    internal static string TempSibling(string path) =>
+        Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, TempPrefix + Guid.NewGuid().ToString("N") + ".tmp");
+
+    /// <summary>Writes <paramref name="tmp"/> with <paramref name="write"/>, flushes it to disk and moves it over
+    /// <paramref name="path"/>. On any failure <paramref name="tmp"/> is deleted and <paramref name="path"/> is untouched.</summary>
+    internal static void WriteReplacing(string path, string tmp, Action<Stream> write)
+    {
+        try
+        {
+            using (var f = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                write(f);
+                f.Flush(flushToDisk: true);
+            }
+            File.Move(tmp, path, overwrite: true);
+        }
+        catch
+        {
+            try { File.Delete(tmp); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            throw;
+        }
+    }
+
+    /// <summary>Writes <paramref name="clip"/> as a 24-bit PCM WAV to <paramref name="stream"/> (left open).</summary>
+    internal static void Write24(Stream stream, AudioClip clip)
     {
         int nc = clip.ChannelCount, n = clip.Length, blockAlign = nc * 3, dataBytes = n * blockAlign;
-        using var w = new BinaryWriter(File.Create(path), Encoding.ASCII);
+        using var w = new BinaryWriter(stream, Encoding.ASCII, leaveOpen: true);
         w.Write(Encoding.ASCII.GetBytes("RIFF"));
         w.Write(36 + dataBytes);
         w.Write(Encoding.ASCII.GetBytes("WAVE"));

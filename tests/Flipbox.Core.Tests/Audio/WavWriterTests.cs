@@ -36,6 +36,31 @@ public class WavWriterTests
     }
 
     [Fact]
+    public void WriteReplacing_FailingWriter_KeepsTheEarlierFile_AndRemovesTheTemp()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var path = Path.Combine(dir, "a.wav");
+            WavWriter.Write24(path, new AudioClip(new[] { new float[] { 0.5f, 0.5f } }, 44100));
+            var before = File.ReadAllBytes(path);
+            var tmp = WavWriter.TempSibling(path);
+            Assert.Equal(dir, Path.GetDirectoryName(tmp));
+
+            Assert.Throws<IOException>(() => WavWriter.WriteReplacing(path, tmp, s =>
+            {
+                s.Write(new byte[64]);
+                throw new IOException("disk full");
+            }));
+
+            Assert.Equal(before, File.ReadAllBytes(path));
+            Assert.Equal(new[] { path }, Directory.GetFiles(dir));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
     public void Write24_EncodesSamplesLittleEndianInterleaved()
     {
         var clip = new AudioClip(new[] { new float[] { 0.25f, -1 }, new float[] { 0, 1 } }, 44100);

@@ -110,6 +110,99 @@ public class ExporterTests
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
 
+    /// <summary>An encoder that writes part of a file and then fails, like a full disk.</summary>
+    private static Action<Stream, AudioClip> FailingAfter(int goodFiles)
+    {
+        int written = 0;
+        return (s, clip) =>
+        {
+            if (written++ < goodFiles)
+            {
+                WavWriter.Write24(s, clip);
+                return;
+            }
+            s.Write(new byte[1000]);
+            throw new IOException("There is not enough space on the disk.");
+        };
+    }
+
+    private static AudioClip Loud(int n, float v) =>
+        new(new[] { Enumerable.Repeat(v, n).ToArray(), Enumerable.Repeat(v, n).ToArray() }, 44100);
+
+    private static Dictionary<string, byte[]> Snapshot(string dir) =>
+        Directory.GetFiles(dir).ToDictionary(p => Path.GetFileName(p), File.ReadAllBytes);
+
+    private static void AssertNoTempLeft(string root) =>
+        Assert.Empty(Directory.GetFileSystemEntries(root, "~flipbox-*", SearchOption.AllDirectories));
+
+    /// <summary>Final review fix: a save that fails midway used to truncate the earlier file.</summary>
+    [Fact] public void SaveLoop_FailingMidway_KeepsTheEarlierFile()
+    {
+        var root = NewRoot();
+        try
+        {
+            var path = Exporter.SaveLoop(root, "s", "a.wav", Loud(500, 0.5f));
+            var before = File.ReadAllBytes(path);
+
+            Assert.Throws<IOException>(() => Exporter.SaveLoop(root, "s", "a.wav", Loud(900, 0.25f), FailingAfter(0)));
+
+            Assert.Equal(before, File.ReadAllBytes(path));
+            Assert.Equal(new[] { "a.wav" }, Directory.GetFiles(Path.Combine(root, "s")).Select(Path.GetFileName));
+            AssertNoTempLeft(root);
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact] public void SaveLoop_ReplacesTheFile_AndLeavesNoTemp()
+    {
+        var root = NewRoot();
+        try
+        {
+            var path = Exporter.SaveLoop(root, "s", "a.wav", Loud(500, 0.5f));
+            Exporter.SaveLoop(root, "s", "a.wav", Loud(900, 0.25f));
+            Assert.Equal(900, AudioLoader.Load(path).Length);
+            AssertNoTempLeft(root);
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    /// <summary>Final review fix: the old chop set was deleted before the new one was written, so a failure midway
+    /// lost both.</summary>
+    [Fact] public void SaveChops_FailingMidway_KeepsTheEarlierSet()
+    {
+        var root = NewRoot();
+        try
+        {
+            Exporter.SaveChops(root, "s", "f", Enumerable.Range(1, 5).Select(i => Loud(100 * i, 0.1f * i)).ToList());
+            var dir = Path.Combine(root, "s", "f");
+            var before = Snapshot(dir);
+
+            Assert.Throws<IOException>(() => Exporter.SaveChops(root, "s", "f", Clips(3), FailingAfter(1)));
+
+            var after = Snapshot(dir);
+            Assert.Equal(before.Keys.OrderBy(k => k), after.Keys.OrderBy(k => k));
+            foreach (var (name, bytes) in before) Assert.Equal(bytes, after[name]);
+            Assert.Equal(new[] { "f" }, Directory.GetDirectories(Path.Combine(root, "s")).Select(Path.GetFileName));
+            AssertNoTempLeft(root);
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact] public void SaveChops_ReplacesTheSet_AndLeavesNoTemp()
+    {
+        var root = NewRoot();
+        try
+        {
+            Exporter.SaveChops(root, "s", "f", Clips(5));
+            var paths = Exporter.SaveChops(root, "s", "f", Enumerable.Range(1, 3).Select(i => Loud(10 * i, 0.5f)).ToList());
+            Assert.Equal(new[] { 10, 20, 30 }, paths.Select(p => AudioLoader.Load(p).Length));
+            Assert.Equal(new[] { "01.wav", "02.wav", "03.wav" },
+                Directory.GetFiles(Path.Combine(root, "s", "f")).Select(Path.GetFileName).OrderBy(n => n));
+            AssertNoTempLeft(root);
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
     [Fact] public void SaveChops_ReExportRemovesStaleNumberedFilesOnly()
     {
         var root = NewRoot();

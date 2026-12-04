@@ -3,38 +3,90 @@ using Flipbox.Core.Audio;
 
 namespace Flipbox.Core.Export;
 
-/// <summary>Writes rendered loops and chops to disk as 24-bit WAV files.</summary>
+/// <summary>
+/// Writes rendered loops and chops to disk as 24-bit WAV files, inside the output folder only. Saves are safe to
+/// fail: everything is written in full to temporary files first (next to its target, inside the output folder), and
+/// an earlier file or chop set is only replaced once the new one is complete.
+/// </summary>
 public static class Exporter
 {
     private static readonly Regex NumberedWav = new(@"^[0-9]{2,}\.wav$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    public static string SaveLoop(string outputRoot, string song, string fileName, AudioClip audio)
+    /// <summary>Saves <paramref name="audio"/> as <c>&lt;outputRoot&gt;\&lt;song&gt;\&lt;fileName&gt;</c>, replacing
+    /// an earlier file of that name only once the new one is fully written.</summary>
+    public static string SaveLoop(string outputRoot, string song, string fileName, AudioClip audio) =>
+        SaveLoop(outputRoot, song, fileName, audio, WavWriter.Write24);
+
+    /// <summary><see cref="SaveLoop(string, string, string, AudioClip)"/> with the WAV encoder injected (tests make it
+    /// fail midway).</summary>
+    internal static string SaveLoop(string outputRoot, string song, string fileName, AudioClip audio,
+        Action<Stream, AudioClip> encode)
     {
         RequireSingleSegment(fileName, nameof(fileName));
         var dir = Path.Combine(outputRoot, FileNamer.Sanitize(song));
         RequireInside(outputRoot, dir);
         var path = Path.Combine(dir, fileName);
         RequireInside(outputRoot, path);
+        var tmp = WavWriter.TempSibling(path);
+        RequireInside(outputRoot, tmp);
         Directory.CreateDirectory(dir);
-        WavWriter.Write24(path, audio);
+        WavWriter.WriteReplacing(path, tmp, s => encode(s, audio));
         return path;
     }
 
-    public static IReadOnlyList<string> SaveChops(string outputRoot, string song, string folderName, IReadOnlyList<AudioClip> chops)
+    /// <summary>
+    /// Saves <paramref name="chops"/> as 01.wav, 02.wav … in <c>&lt;outputRoot&gt;\&lt;song&gt;\&lt;folderName&gt;</c>.
+    /// The new set is written to a temporary folder beside it first; only when all of it is written is it moved in,
+    /// and then the numbered files of an earlier set that it did not replace are removed (other files are kept).
+    /// </summary>
+    public static IReadOnlyList<string> SaveChops(string outputRoot, string song, string folderName, IReadOnlyList<AudioClip> chops) =>
+        SaveChops(outputRoot, song, folderName, chops, WavWriter.Write24);
+
+    /// <summary><see cref="SaveChops(string, string, string, IReadOnlyList{AudioClip})"/> with the WAV encoder
+    /// injected (tests make it fail midway).</summary>
+    internal static IReadOnlyList<string> SaveChops(string outputRoot, string song, string folderName,
+        IReadOnlyList<AudioClip> chops, Action<Stream, AudioClip> encode)
     {
         RequireSingleSegment(folderName, nameof(folderName));
-        var dir = Path.Combine(outputRoot, FileNamer.Sanitize(song), folderName);
+        var songDir = Path.Combine(outputRoot, FileNamer.Sanitize(song));
+        RequireInside(outputRoot, songDir);
+        var dir = Path.Combine(songDir, folderName);
         RequireInside(outputRoot, dir);
-        if (Directory.Exists(dir))
-            foreach (var old in Directory.GetFiles(dir).Where(f => NumberedWav.IsMatch(Path.GetFileName(f))))
-                File.Delete(old);
-        Directory.CreateDirectory(dir);
-        var paths = new List<string>(chops.Count);
-        for (int i = 0; i < chops.Count; i++)
+        var staging = Path.Combine(songDir, WavWriter.TempPrefix + Guid.NewGuid().ToString("N"));
+        RequireInside(outputRoot, staging);
+
+        var names = Enumerable.Range(1, chops.Count).Select(i => FileNamer.ChopFileName(i, chops.Count)).ToList();
+        var paths = names.Select(n => Path.Combine(dir, n)).ToList();
+        foreach (var p in paths) RequireInside(outputRoot, p);
+        try
         {
-            var path = Path.Combine(dir, FileNamer.ChopFileName(i + 1, chops.Count));
-            WavWriter.Write24(path, chops[i]);
-            paths.Add(path);
+            Directory.CreateDirectory(staging);
+            for (int i = 0; i < chops.Count; i++)
+            {
+                var staged = Path.Combine(staging, names[i]);
+                RequireInside(outputRoot, staged);
+                using var f = new FileStream(staged, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                encode(f, chops[i]);
+                f.Flush(flushToDisk: true);
+            }
+
+            // The new set is complete: move it in (each file replaces its namesake at once), then drop the rest of
+            // an earlier set.
+            Directory.CreateDirectory(dir);
+            for (int i = 0; i < chops.Count; i++)
+                File.Move(Path.Combine(staging, names[i]), paths[i], overwrite: true);
+            var current = new HashSet<string>(names, StringComparer.OrdinalIgnoreCase);
+            foreach (var old in Directory.GetFiles(dir))
+            {
+                var name = Path.GetFileName(old);
+                if (NumberedWav.IsMatch(name) && !current.Contains(name)) File.Delete(old);
+            }
+        }
+        finally
+        {
+            try { if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
         return paths;
     }
