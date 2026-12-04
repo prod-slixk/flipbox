@@ -388,8 +388,8 @@ public partial class MainViewModel
         {
             double flBars = CleanTempoCalculator.FlBars(sel.Grid, sel.SongBars, clean);
             text += UseStretch
-                ? $" · {flBars:0.##} FL bars stretched to {FormatNumber(StretchTarget)} BPM"
-                : $" · {flBars:0.##} FL bars at {CleanTempoCalculator.FormatBpm(clean)} BPM";
+                ? $" · {FormatNumber(flBars)} FL bars stretched to {FormatNumber(StretchTarget)} BPM"
+                : $" · {FormatNumber(flBars)} FL bars at {CleanTempoCalculator.FormatBpm(clean)} BPM";
         }
         if (sel.LocalGrid)
             text += $" · local grid {sel.Grid.Bpm.ToString("0.#", CultureInfo.InvariantCulture)} BPM {sel.Grid.BeatsPerBar}/4";

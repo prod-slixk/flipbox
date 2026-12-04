@@ -1,3 +1,4 @@
+using System.Globalization;
 using Flipbox.Core.Analysis;
 
 namespace Flipbox.App.ViewModels;
@@ -19,7 +20,8 @@ public sealed record SuggestionRow(LoopSuggestion Suggestion, string LabelText, 
 {
     public string SeamToolTip => Suggestion.WeakSeam
         ? "Weak seam: no section of the song loops cleanly, so this is the best of what there is"
-        : $"Seam score {Suggestion.Seam:0.00}: how smoothly the end runs back into the start";
+        : string.Create(CultureInfo.InvariantCulture,
+            $"Seam score {Suggestion.Seam:0.00}: how smoothly the end runs back into the start");
 }
 
 /// <summary>One clean trap tempo choice.</summary>

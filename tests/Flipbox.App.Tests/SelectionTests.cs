@@ -390,6 +390,27 @@ public sealed class SelectionTests : IDisposable
         Assert.NotNull(vm.RenderCurrent());
     }
 
+    /// <summary>Final review fix: the seam tooltip and the selection line's FL bars followed the user's culture
+    /// ("0,85" on a German Windows) while every other number in the app is invariant.</summary>
+    [Fact]
+    public async Task Numbers_AreInvariant_UnderAGermanCulture()
+    {
+        var old = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("de-DE");
+            var row = new SuggestionRow(new LoopSuggestion(LoopLabel.FullLoud, 5, 4, 0.8537, 4, false),
+                "full/loud", "4 bars", "0:07–0:13", "★★★★☆", false);
+            Assert.Equal("Seam score 0.85: how smoothly the end runs back into the start", row.SeamToolTip);
+
+            var vm = await Loaded(109.5, 3);
+            var g = vm.Session!.Grid; vm.SelectRange(g.BarStartSec(5), g.BarStartSec(13));
+            Assert.Contains("8 FL bars at 146 BPM", vm.SelectionText);
+            Assert.DoesNotContain(",", vm.SelectionText);
+        }
+        finally { System.Globalization.CultureInfo.CurrentCulture = old; }
+    }
+
     [Fact]
     public async Task Load_StopsThePreviewBeforeTheSlowWork()
     {
