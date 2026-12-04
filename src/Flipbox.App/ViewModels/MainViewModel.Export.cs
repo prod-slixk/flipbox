@@ -22,6 +22,10 @@ public partial class MainViewModel
     /// <summary>Saved loops and chop sets, newest first. Saving the same file again replaces its tile.</summary>
     public ObservableCollection<ExportTile> Tiles { get; } = new();
 
+    /// <summary>Tiles can be dragged out: not while a save runs, which may be rewriting a tile's files (a chop set is
+    /// cleared and written anew), so a drag could hand over a half-written file or a partial set.</summary>
+    public bool CanDragTiles => !IsBusy;
+
     /// <summary>The folder loops are saved under, one subfolder per song (remembered).</summary>
     public string OutputRoot => Settings.OutputRoot;
 
@@ -86,7 +90,7 @@ public partial class MainViewModel
         }
         catch (Exception e)
         {
-            ErrorMessage = $"{failure}: {e.Message}";
+            ErrorMessage = $"{failure}: {RenderErrorText(e)}";
         }
         finally
         {

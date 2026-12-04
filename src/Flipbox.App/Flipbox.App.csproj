@@ -16,6 +16,8 @@
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
   </PropertyGroup>
 
   <!-- The licenses ship next to the exe. -->
@@ -23,6 +25,13 @@
     <None Include="..\..\LICENSE" Link="LICENSE" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <None Include="..\..\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>
+
+  <!-- CopyOutputSymbolsToPublishDirectory only covers Flipbox.pdb; this keeps Flipbox.Core.pdb out as well. -->
+  <Target Name="NoSymbolsInPublish" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb'" />
+    </ItemGroup>
+  </Target>
 
   <!-- SoundTouch.Net is LGPL-2.1: it stays out of the single-file bundle as its own file, so users can replace it. -->
   <Target Name="KeepSoundTouchSeparate" AfterTargets="ComputeResolvedFilesToPublishList">

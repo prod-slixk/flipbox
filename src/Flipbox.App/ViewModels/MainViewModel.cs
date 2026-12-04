@@ -85,6 +85,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanLoad))]
+    [NotifyPropertyChangedFor(nameof(CanDragTiles))]
     private bool _isBusy;
 
     /// <summary>What the background work is doing, while <see cref="IsBusy"/>.</summary>

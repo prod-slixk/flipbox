@@ -1,3 +1,4 @@
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Flipbox.App.Services;
@@ -106,6 +107,26 @@ public partial class MainViewModel
     private static RenderedLoop Render(AudioClip clip, LoopRequest request) => LoopRenderer.Render(clip, request, Processor);
 
     /// <summary>
+    /// Why a render (or save) failed, for the error banner. SoundTouch.Net.dll is loaded only when a loop is first
+    /// stretched or pitch-shifted, and if it is missing or broken the runtime's exception has an empty message (only
+    /// its FileName says which assembly), so that case is named. Other exceptions give their message, or their type.
+    /// </summary>
+    public static string RenderErrorText(Exception e)
+    {
+        var file = e switch
+        {
+            FileNotFoundException f => f.FileName,
+            FileLoadException l => l.FileName,
+            BadImageFormatException b => b.FileName,
+            _ => null,
+        };
+        if (file?.StartsWith("SoundTouch.Net", StringComparison.OrdinalIgnoreCase) == true)
+            return "SoundTouch.Net.dll, which stretching and pitch shifting need, is missing or can't be loaded. "
+                   + "It has to be next to Flipbox.exe.";
+        return string.IsNullOrWhiteSpace(e.Message) ? e.GetType().Name : e.Message;
+    }
+
+    /// <summary>
     /// The player stopped on its own (e.g. the audio device was unplugged): show why and turn the preview off. The
     /// event may come from any thread, so the handling is posted to the UI thread; a failure of a play that has
     /// since been replaced is ignored.
@@ -167,7 +188,7 @@ public partial class MainViewModel
                 if (job != _previewJob) continue; // changed while rendering: render the latest state
                 if (error is not null)
                 {
-                    ErrorMessage = $"Couldn't preview this loop: {error.Message}";
+                    ErrorMessage = $"Couldn't preview this loop: {RenderErrorText(error)}";
                     StopPreview();
                     break;
                 }

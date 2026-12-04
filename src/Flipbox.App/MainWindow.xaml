@@ -4,7 +4,7 @@
         xmlns:sys="clr-namespace:System;assembly=System.Runtime"
         xmlns:controls="clr-namespace:Flipbox.App.Controls"
         xmlns:export="clr-namespace:Flipbox.Core.Export;assembly=Flipbox.Core"
-        Title="Flipbox" Width="980" Height="860" MinWidth="720" MinHeight="560"
+        Title="Flipbox" Width="980" Height="800" MinWidth="720" MinHeight="560"
         WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" FontSize="14"
         Background="{StaticResource WindowBrush}" Foreground="{StaticResource TextBrush}"
         AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop">
@@ -315,6 +315,10 @@
                                 <DataTrigger Binding="{Binding Tiles.Count}" Value="0">
                                     <Setter Property="Visibility" Value="Collapsed" />
                                 </DataTrigger>
+                                <!-- Dimmed (and not draggable) while a save may be rewriting the files. -->
+                                <DataTrigger Binding="{Binding CanDragTiles}" Value="False">
+                                    <Setter Property="Opacity" Value="0.4" />
+                                </DataTrigger>
                             </Style.Triggers>
                         </Style>
                     </ItemsControl.Style>
@@ -335,7 +339,8 @@
                             <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource AccentDimBrush}"
                                     BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,0,6,4" Cursor="SizeAll"
                                     MaxWidth="320" ToolTip="{Binding Paths[0]}"
-                                    MouseLeftButtonDown="OnTileMouseDown" MouseMove="OnTileMouseMove">
+                                    MouseLeftButtonDown="OnTileMouseDown" MouseLeftButtonUp="OnTileMouseUp"
+                                    MouseMove="OnTileMouseMove">
                                 <StackPanel>
                                     <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
                                     <TextBlock Text="drag into FL Studio" Style="{StaticResource MutedText}" FontSize="12" />

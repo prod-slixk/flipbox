@@ -118,6 +118,40 @@ public sealed class ExportTests : IDisposable
     }
 
     [Fact]
+    public async Task Tiles_CannotBeDragged_WhileASaveRuns()
+    {
+        var vm = await Loaded(109.5, 3, outputRoot: TempDir()); var g = vm.Session!.Grid;
+        vm.SelectRange(g.BarStartSec(5), g.BarStartSec(9));
+        vm.SaveLoopCommand.Execute(null);
+        Assert.True(vm.CanDragTiles);
+        var seen = new List<(bool Busy, bool CanDrag)>();
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MainViewModel.CanDragTiles)) seen.Add((vm.IsBusy, vm.CanDragTiles));
+        };
+
+        vm.SaveChopsCommand.Execute(ChopMode.Beat); // rewrites files while the loop's tile is on show
+
+        Assert.Equal(new[] { (true, false), (false, true) }, seen);
+        Assert.True(vm.CanDragTiles);
+    }
+
+    [Fact]
+    public void RenderErrorText_MissingSoundTouch_SaysWhichFile()
+    {
+        // The published app, with SoundTouch.Net.dll removed, showed "Couldn't save the loop: " and nothing more: the
+        // runtime's exception had an empty Message. Only its FileName says which assembly is missing.
+        var missing = new FileNotFoundException("",
+            "SoundTouch.Net, Version=2.3.0.0, Culture=neutral, PublicKeyToken=fd94608088498f78");
+        Assert.Contains("SoundTouch.Net.dll", MainViewModel.RenderErrorText(missing));
+        Assert.Contains("SoundTouch.Net.dll", MainViewModel.RenderErrorText(
+            new FileLoadException("", "SoundTouch.Net, Version=9.0.0.0")));
+
+        Assert.Equal("Disk full", MainViewModel.RenderErrorText(new IOException("Disk full")));
+        Assert.Equal("FileNotFoundException", MainViewModel.RenderErrorText(new FileNotFoundException("", "other.dll")));
+    }
+
+    [Fact]
     public async Task SaveLoop_SameFileAgain_ReplacesItsTile()
     {
         var vm = await Loaded(109.5, 3, outputRoot: TempDir()); var g = vm.Session!.Grid;

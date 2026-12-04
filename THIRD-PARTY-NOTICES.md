@@ -8,9 +8,44 @@ Flipbox (`Flipbox.exe`) includes the open-source libraries below. Flipbox itself
 | NAudio (NAudio, NAudio.Core, NAudio.Asio, NAudio.Midi, NAudio.Wasapi, NAudio.WinForms, NAudio.WinMM) | 2.4.0 | MIT | https://github.com/naudio/NAudio |
 | CommunityToolkit.Mvvm | 8.2.2 | MIT | https://github.com/CommunityToolkit/dotnet |
 | SoundTouch.Net | 2.3.2 | LGPL-2.1 (or later) | https://github.com/owoudenberg/soundtouch.net |
+| .NET runtime and WPF (Microsoft.NETCore.App, Microsoft.WindowsDesktop.App, win-x64) | 8.0.34 | MIT | https://github.com/dotnet/runtime, https://github.com/dotnet/wpf |
 
-Flipbox is a self-contained .NET application: the .NET runtime and WPF it carries are Microsoft's, under the MIT
-License (https://github.com/dotnet/runtime, https://github.com/dotnet/wpf).
+---
+
+## .NET runtime and WPF
+
+Flipbox is published self-contained: `Flipbox.exe` carries the .NET runtime and WPF, and the `*_cor3.dll` files next
+to it are part of WPF. Their license, as included in the Microsoft.NETCore.App and Microsoft.WindowsDesktop.App
+runtime packs (8.0.34):
+
+```text
+The MIT License (MIT)
+
+Copyright (c) .NET Foundation and Contributors
+
+All rights reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+The .NET runtime's own third-party notices are in THIRD-PARTY-NOTICES.TXT of the runtime pack and at
+https://github.com/dotnet/runtime/blob/main/THIRD-PARTY-NOTICES.TXT.
 
 ---
 

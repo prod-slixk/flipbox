@@ -16,6 +16,10 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         DataContext = _vm = vm;
+        // Fit small screens (e.g. 1366×768, whose work area is under 800 px tall).
+        var area = SystemParameters.WorkArea;
+        Width = Math.Min(Width, area.Width);
+        Height = Math.Min(Height, area.Height);
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -62,27 +66,34 @@ public partial class MainWindow : Window
         if (!_draggingOut && _vm.CanLoad && DroppedSong(e) is { } path) await _vm.LoadAsync(path);
     }
 
-    /// <summary>Where the left button went down on a tile; a drag starts only once the mouse has moved from here.</summary>
-    private Point? _tileDragStart;
+    /// <summary>The tile the left button went down on, and where; that tile's drag starts only once the mouse has
+    /// moved from there. Cleared on button-up.</summary>
+    private (Point Start, ExportTile Tile)? _tilePress;
     /// <summary>A tile is being dragged out, so the window doesn't take its own WAV files as a song to open.</summary>
     private bool _draggingOut;
 
-    private void OnTileMouseDown(object sender, MouseButtonEventArgs e) => _tileDragStart = e.GetPosition(this);
+    private void OnTileMouseDown(object sender, MouseButtonEventArgs e) =>
+        _tilePress = sender is FrameworkElement { DataContext: ExportTile tile } ? (e.GetPosition(this), tile) : null;
 
-    /// <summary>Drags the tile's files out (to FL Studio's playlist or channel rack, Explorer, …) as a file drop,
-    /// once the mouse has moved past the system drag distance with the left button held, so a click doesn't.</summary>
+    private void OnTileMouseUp(object sender, MouseButtonEventArgs e) => _tilePress = null;
+
+    /// <summary>Drags the pressed tile's files out (to FL Studio's playlist or channel rack, Explorer, …) as a file
+    /// drop, once the mouse has moved past the system drag distance with the left button held, so a click doesn't.
+    /// Not while a save runs (<see cref="MainViewModel.CanDragTiles"/>).</summary>
     private void OnTileMouseMove(object sender, MouseEventArgs e)
     {
+        if (!_vm.CanDragTiles) return;
         if (e.LeftButton != MouseButtonState.Pressed)
         {
-            _tileDragStart = null;
+            _tilePress = null;
             return;
         }
-        if (_tileDragStart is not { } start || sender is not FrameworkElement { DataContext: ExportTile tile } element) return;
-        var moved = e.GetPosition(this) - start;
+        if (_tilePress is not { } press || sender is not FrameworkElement { DataContext: ExportTile tile } element
+            || !ReferenceEquals(tile, press.Tile)) return;
+        var moved = e.GetPosition(this) - press.Start;
         if (Math.Abs(moved.X) < SystemParameters.MinimumHorizontalDragDistance
             && Math.Abs(moved.Y) < SystemParameters.MinimumVerticalDragDistance) return;
-        _tileDragStart = null;
+        _tilePress = null;
 
         var paths = tile.Paths.Where(File.Exists).ToArray();
         if (paths.Length == 0)
