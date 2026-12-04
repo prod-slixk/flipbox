@@ -1,0 +1,222 @@
+using Flipbox.App.Services;
+using Flipbox.App.ViewModels;
+using Flipbox.Core.Analysis;
+using Flipbox.Core.Audio;
+using Flipbox.Core.Export;
+using Flipbox.Core.Tests;
+
+namespace Flipbox.App.Tests;
+
+public sealed class ExportTests : IDisposable
+{
+    private readonly List<string> _temp = new();
+    private readonly List<string> _dirs = new();
+    private string _settingsPath = "";
+
+    public void Dispose()
+    {
+        foreach (var p in _temp) File.Delete(p);
+        foreach (var d in _dirs.Where(Directory.Exists)) Directory.Delete(d, recursive: true);
+    }
+
+    private string TempPath(string ext)
+    {
+        var p = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ext);
+        _temp.Add(p);
+        return p;
+    }
+
+    private string TempDir()
+    {
+        var d = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        _dirs.Add(d);
+        return d;
+    }
+
+    private static Task Inline(Action work)
+    {
+        try { work(); return Task.CompletedTask; }
+        catch (Exception e) { return Task.FromException(e); }
+    }
+
+    private async Task<MainViewModel> LoadedClip(AudioClip clip, string outputRoot)
+    {
+        var settings = _settingsPath = TempPath(".json");
+        new SettingsStore(settings).Save(AppSettings.Default with { OutputRoot = outputRoot });
+        var song = TempPath(".wav");
+        WavWriter.Write24(song, clip);
+        var vm = new MainViewModel(new SettingsStore(settings), Inline, ui => ui(), () => new NullPlayer());
+        await vm.LoadAsync(song);
+        Assert.NotNull(vm.Session);
+        return vm;
+    }
+
+    private Task<MainViewModel> Loaded(double bpm, int beatsPerBar, string outputRoot) =>
+        LoadedClip(TestSignals.ClickTrack(bpm, beatsPerBar, 0.37, 60), outputRoot);
+
+    [Fact]
+    public async Task SaveLoop_WritesNamedFileAndTile()
+    {
+        var root = TempDir();
+        var vm = await Loaded(109.5, 3, outputRoot: root); var g = vm.Session!.Grid;
+        vm.SelectRange(g.BarStartSec(5), g.BarStartSec(13));
+        var busy = new List<bool>();
+        vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(MainViewModel.IsBusy)) busy.Add(vm.IsBusy); };
+
+        vm.SaveLoopCommand.Execute(null);
+
+        var tile = Assert.Single(vm.Tiles);
+        var path = Assert.Single(tile.Paths);
+        Assert.True(File.Exists(path));
+        var name = Path.GetFileName(path);
+        Assert.StartsWith(FileNamer.Sanitize(vm.Session.SongName) + " - custom 8 bars ", name);
+        Assert.Contains($" {CleanTempoCalculator.FormatBpm(vm.ChosenClean!.Bpm)}bpm ", name);
+        Assert.Matches(@" - custom 8 bars [0-9.]+bpm .*\[clean\]\.wav$", name);
+        Assert.Equal(Path.Combine(root, FileNamer.Sanitize(vm.Session.SongName)), Path.GetDirectoryName(path));
+        Assert.Equal(new[] { true, false }, busy);
+        Assert.Equal("", vm.ErrorMessage);
+
+        // The file is the loop exactly as rendered: 8 FL bars at the clean tempo, 24-bit stereo.
+        var saved = AudioLoader.Load(path);
+        Assert.Equal(vm.RenderCurrent()!.Audio.Length, saved.Length);
+        Assert.Equal(2, saved.ChannelCount);
+    }
+
+    [Fact]
+    public async Task SaveChops_Beat_WritesNumberedFiles()
+    {
+        var root = TempDir();
+        var vm = await Loaded(109.5, 3, outputRoot: root); var g = vm.Session!.Grid;
+        vm.SelectRange(g.BarStartSec(5), g.BarStartSec(9)); // 4 bars of 3 beats
+
+        vm.SaveChopsCommand.Execute(ChopMode.Beat);
+
+        var tile = Assert.Single(vm.Tiles);
+        Assert.Equal(12, tile.Paths.Count);
+        Assert.Equal(Enumerable.Range(1, 12).Select(i => $"{i:00}.wav"), tile.Paths.Select(Path.GetFileName));
+        Assert.All(tile.Paths, p => Assert.True(File.Exists(p)));
+        var folder = Path.GetFileName(Path.GetDirectoryName(tile.Paths[0]))!;
+        Assert.EndsWith(" - custom chops (beat)", folder);
+        Assert.Equal(FileNamer.ChopFolderName(vm.Session.SongName, LoopLabel.Custom, ChopMode.Beat), folder);
+    }
+
+    [Fact]
+    public async Task SaveLoop_Stretched_NamesTheTargetTempo_AndTiles_NewestFirst()
+    {
+        var vm = await Loaded(109.5, 3, outputRoot: TempDir()); var g = vm.Session!.Grid;
+        vm.SelectRange(g.BarStartSec(5), g.BarStartSec(9));
+        vm.SaveLoopCommand.Execute(null);
+        vm.UseStretch = true;
+        vm.StretchTarget = 150;
+
+        vm.SaveLoopCommand.Execute(null);
+
+        Assert.Equal(2, vm.Tiles.Count);
+        var name = Path.GetFileName(vm.Tiles[0].Paths.Single());
+        Assert.Matches(@" - custom 4 bars 150bpm .*\[stretched\]\.wav$", name); // FL bars from the clean base
+        Assert.EndsWith("[clean].wav", vm.Tiles[1].Paths.Single());
+    }
+
+    [Fact]
+    public async Task SaveLoop_SameFileAgain_ReplacesItsTile()
+    {
+        var vm = await Loaded(109.5, 3, outputRoot: TempDir()); var g = vm.Session!.Grid;
+        vm.SelectRange(g.BarStartSec(5), g.BarStartSec(9));
+        vm.SaveLoopCommand.Execute(null);
+        vm.SaveLoopCommand.Execute(null);
+        Assert.Single(vm.Tiles);
+    }
+
+    /// <summary>The 109.5 BPM 3/4 clicks over a held C major chord: all 12 pitch classes, each as loud as the
+    /// Krumhansl major profile weights it above its quietest note, so the key is clear (and the song has suggestions).</summary>
+    private Task<MainViewModel> LoadedInCMajor(string outputRoot)
+    {
+        double[] profile = { 6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88 };
+        var clicks = TestSignals.ClickTrack(109.5, 3, 0.37, 30);
+        var tones = profile.Select((w, pc) => TestSignals.Sine(261.63 * Math.Pow(2, pc / 12.0), 0.025 * (w - 2.23), 30))
+            .ToArray();
+        var mixed = new AudioClip(clicks.Channels.Select((ch, c) =>
+            ch.Select((x, i) => x + tones.Sum(t => t.Channels[c][i])).ToArray()).ToArray(), clicks.SampleRate);
+        return LoadedClip(mixed, outputRoot);
+    }
+
+    [Fact]
+    public async Task SaveLoop_FromASuggestion_UsesItsLabel()
+    {
+        var vm = await LoadedInCMajor(TempDir());
+        var s = vm.Snapshot!.Suggestions.First();
+        vm.SelectSuggestion(s);
+
+        vm.SaveLoopCommand.Execute(null);
+
+        Assert.Contains($" - {FileNamer.LabelText(s.Label)} ", Path.GetFileName(vm.Tiles.Single().Paths.Single()));
+    }
+
+    [Fact]
+    public async Task SaveLoop_KeyOfTheSelection_TransposedByPitch()
+    {
+        var vm = await LoadedInCMajor(TempDir()); var g = vm.Session!.Grid;
+        vm.SelectRange(g.BarStartSec(5), g.BarStartSec(9));
+        var key = vm.Snapshot!.KeyFor(5, 4);
+        Assert.Equal((0, false, true), (key.Tonic, key.Minor, key.Clear)); // C major
+        vm.Pitch = 2;
+
+        vm.SaveLoopCommand.Execute(null);
+
+        var expected = FileNamer.LoopFileName(vm.Session.SongName, LoopLabel.Custom, 4, vm.ChosenClean!.Bpm,
+            key.Transposed(2), false, 2);
+        Assert.Equal(expected, Path.GetFileName(vm.Tiles.Single().Paths.Single()));
+        Assert.Contains(" Dmaj [clean +2st].wav", expected);
+    }
+
+    [Fact]
+    public async Task Save_WithoutASelection_CannotRun()
+    {
+        var vm = await Loaded(109.5, 3, outputRoot: TempDir());
+        Assert.False(vm.SaveLoopCommand.CanExecute(null));
+        Assert.False(vm.SaveChopsCommand.CanExecute(ChopMode.Beat));
+        var g = vm.Session!.Grid;
+        vm.SelectRange(g.BarStartSec(5), g.BarStartSec(9));
+        Assert.True(vm.SaveLoopCommand.CanExecute(null));
+        Assert.True(vm.SaveChopsCommand.CanExecute(ChopMode.Bar));
+    }
+
+    [Fact]
+    public async Task Save_IntoAnUnwritableFolder_ShowsTheError()
+    {
+        var blocker = TempPath(".txt"); // a file where the output folder should be
+        File.WriteAllText(blocker, "not a folder");
+        var vm = await Loaded(109.5, 3, outputRoot: blocker); var g = vm.Session!.Grid;
+        vm.SelectRange(g.BarStartSec(5), g.BarStartSec(9));
+
+        vm.SaveLoopCommand.Execute(null);
+
+        Assert.StartsWith("Couldn't save the loop: ", vm.ErrorMessage);
+        Assert.Empty(vm.Tiles);
+        Assert.False(vm.IsBusy);
+    }
+
+    [Fact]
+    public async Task SetOutputRoot_IsUsedAndRemembered()
+    {
+        var vm = await Loaded(109.5, 3, outputRoot: TempDir());
+        var other = TempDir();
+
+        vm.SetOutputRoot(other);
+
+        Assert.Equal(other, vm.OutputRoot);
+        Assert.Equal(other, new SettingsStore(_settingsPath).Load().OutputRoot);
+        var g = vm.Session!.Grid;
+        vm.SelectRange(g.BarStartSec(5), g.BarStartSec(9));
+        vm.SaveLoopCommand.Execute(null);
+        Assert.StartsWith(other, vm.Tiles.Single().Paths.Single());
+    }
+
+    private sealed class NullPlayer : ILoopPlayer
+    {
+        public event EventHandler<Exception>? Failed { add { } remove { } }
+        public void Play(PreviewMix mix) { }
+        public void Stop() { }
+        public void Dispose() { }
+    }
+}

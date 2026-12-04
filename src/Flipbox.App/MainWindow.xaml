@@ -3,7 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:sys="clr-namespace:System;assembly=System.Runtime"
         xmlns:controls="clr-namespace:Flipbox.App.Controls"
-        Title="Flipbox" Width="980" Height="800" MinWidth="720" MinHeight="560"
+        xmlns:export="clr-namespace:Flipbox.Core.Export;assembly=Flipbox.Core"
+        Title="Flipbox" Width="980" Height="860" MinWidth="720" MinHeight="560"
         WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" FontSize="14"
         Background="{StaticResource WindowBrush}" Foreground="{StaticResource TextBrush}"
         AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop">
@@ -189,6 +190,8 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
@@ -280,10 +283,72 @@
                                Visibility="{Binding IsRendering, Converter={StaticResource BoolToVisibility}}" />
                 </WrapPanel>
 
-                <TextBlock Grid.Row="4" Text="Suggested loops" FontWeight="SemiBold" Margin="0,16,0,6" />
+                <!-- Save -->
+                <DockPanel Grid.Row="4" Margin="0,10,0,0">
+                    <WrapPanel DockPanel.Dock="Left">
+                        <Button Content="Save loop" Command="{Binding SaveLoopCommand}" AutomationProperties.Name="Save loop"
+                                Margin="0,0,18,0" ToolTip="Save the selection as a WAV file, exactly as it plays" />
+                        <TextBlock Text="Save chops" Style="{StaticResource MutedText}" Margin="0,0,8,0" />
+                        <Button Content="beats" CommandParameter="{x:Static export:ChopMode.Beat}"
+                                Command="{Binding SaveChopsCommand}" AutomationProperties.Name="Save chops (beat)"
+                                ToolTip="One sample per beat" />
+                        <Button Content="bars" CommandParameter="{x:Static export:ChopMode.Bar}"
+                                Command="{Binding SaveChopsCommand}" AutomationProperties.Name="Save chops (bar)"
+                                ToolTip="One sample per bar" />
+                        <Button Content="hits" CommandParameter="{x:Static export:ChopMode.Transient}"
+                                Command="{Binding SaveChopsCommand}" AutomationProperties.Name="Save chops (transient)"
+                                ToolTip="One sample per hit (cut at the transients)" Margin="0,0,18,0" />
+                    </WrapPanel>
+                    <Button DockPanel.Dock="Right" Content="Change…" Click="OnChooseOutputFolderClick" Margin="0"
+                            AutomationProperties.Name="Change output folder" ToolTip="Choose where loops are saved (remembered)" />
+                    <TextBlock Text="{Binding OutputRoot, StringFormat='Saves to {0}'}" Style="{StaticResource MutedText}"
+                               TextTrimming="CharacterEllipsis" Margin="0,0,8,0" ToolTip="{Binding OutputRoot}"
+                               AutomationProperties.Name="Output folder" />
+                </DockPanel>
+
+                <!-- Saved files: drag a tile into FL Studio's playlist or channel rack -->
+                <ItemsControl Grid.Row="5" Margin="0,10,0,0" ItemsSource="{Binding Tiles}"
+                              AutomationProperties.Name="Saved files">
+                    <ItemsControl.Style>
+                        <Style TargetType="ItemsControl">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Tiles.Count}" Value="0">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ItemsControl.Style>
+                    <ItemsControl.Template>
+                        <ControlTemplate TargetType="ItemsControl">
+                            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                                <ItemsPresenter />
+                            </ScrollViewer>
+                        </ControlTemplate>
+                    </ItemsControl.Template>
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource AccentDimBrush}"
+                                    BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,0,6,4" Cursor="SizeAll"
+                                    MaxWidth="320" ToolTip="{Binding Paths[0]}"
+                                    MouseLeftButtonDown="OnTileMouseDown" MouseMove="OnTileMouseMove">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="drag into FL Studio" Style="{StaticResource MutedText}" FontSize="12" />
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBlock Grid.Row="6" Text="Suggested loops" FontWeight="SemiBold" Margin="0,16,0,6" />
 
                 <!-- Suggestions -->
-                <ScrollViewer Grid.Row="5" VerticalScrollBarVisibility="Auto">
+                <ScrollViewer Grid.Row="7" VerticalScrollBarVisibility="Auto">
                     <ItemsControl ItemsSource="{Binding SuggestionRows}" Grid.IsSharedSizeScope="True"
                                   AutomationProperties.Name="Suggested loops">
                         <ItemsControl.ItemTemplate>

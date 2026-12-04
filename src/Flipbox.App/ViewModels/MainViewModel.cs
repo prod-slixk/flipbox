@@ -18,7 +18,8 @@ namespace Flipbox.App.ViewModels;
 /// shows only that, so the header never mixes two grids. Call the public members on the UI thread.
 /// <para>
 /// The class is split by responsibility: this file (song loading, header, settings), <c>.Grid</c> (grid edits and
-/// re-snapping), <c>.Selection</c> (selection and loop settings) and <c>.Preview</c> (rendering and playback).
+/// re-snapping), <c>.Selection</c> (selection and loop settings), <c>.Preview</c> (rendering and playback) and
+/// <c>.Export</c> (saving loops and chops, the drag-out tiles and the output folder).
 /// Dispose the view model to stop the preview and close the audio device.
 /// </para>
 /// </summary>
@@ -205,7 +206,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                  {
                      DoubleTempoCommand, HalveTempoCommand, ToggleMeterCommand, NudgeCommand, ShiftHalfBeatCommand,
                      SetBpmCommand, ApplyBpmTextCommand, SetDownbeatAtCommand, ApplyTrapRangeCommand,
-                     RedetectSelectionCommand,
+                     RedetectSelectionCommand, SaveLoopCommand, SaveChopsCommand,
                  })
             c.NotifyCanExecuteChanged();
     }

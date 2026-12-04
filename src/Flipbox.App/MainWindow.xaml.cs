@@ -1,3 +1,4 @@
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
@@ -40,15 +41,58 @@ public partial class MainWindow : Window
         if (dialog.ShowDialog(this) == true) await _vm.LoadAsync(dialog.FileName);
     }
 
+    private void OnChooseOutputFolderClick(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFolderDialog
+        {
+            Title = "Where to save loops (each song gets its own folder inside)",
+            InitialDirectory = Directory.Exists(_vm.OutputRoot) ? _vm.OutputRoot : "",
+        };
+        if (dialog.ShowDialog(this) == true) _vm.SetOutputRoot(dialog.FolderName);
+    }
+
     private void OnDragOver(object sender, DragEventArgs e)
     {
-        e.Effects = _vm.CanLoad && DroppedSong(e) is not null ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Effects = !_draggingOut && _vm.CanLoad && DroppedSong(e) is not null ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
     }
 
     private async void OnDrop(object sender, DragEventArgs e)
     {
-        if (_vm.CanLoad && DroppedSong(e) is { } path) await _vm.LoadAsync(path);
+        if (!_draggingOut && _vm.CanLoad && DroppedSong(e) is { } path) await _vm.LoadAsync(path);
+    }
+
+    /// <summary>Where the left button went down on a tile; a drag starts only once the mouse has moved from here.</summary>
+    private Point? _tileDragStart;
+    /// <summary>A tile is being dragged out, so the window doesn't take its own WAV files as a song to open.</summary>
+    private bool _draggingOut;
+
+    private void OnTileMouseDown(object sender, MouseButtonEventArgs e) => _tileDragStart = e.GetPosition(this);
+
+    /// <summary>Drags the tile's files out (to FL Studio's playlist or channel rack, Explorer, …) as a file drop,
+    /// once the mouse has moved past the system drag distance with the left button held, so a click doesn't.</summary>
+    private void OnTileMouseMove(object sender, MouseEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed)
+        {
+            _tileDragStart = null;
+            return;
+        }
+        if (_tileDragStart is not { } start || sender is not FrameworkElement { DataContext: ExportTile tile } element) return;
+        var moved = e.GetPosition(this) - start;
+        if (Math.Abs(moved.X) < SystemParameters.MinimumHorizontalDragDistance
+            && Math.Abs(moved.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+        _tileDragStart = null;
+
+        var paths = tile.Paths.Where(File.Exists).ToArray();
+        if (paths.Length == 0)
+        {
+            _vm.ErrorMessage = "These files were moved or deleted. Save them again to drag them out.";
+            return;
+        }
+        _draggingOut = true;
+        try { DragDrop.DoDragDrop(element, new DataObject(DataFormats.FileDrop, paths), DragDropEffects.Copy); }
+        finally { _draggingOut = false; }
     }
 
     private void OnWaveformRangeSelected(object? sender, Controls.TimeRangeEventArgs e) =>

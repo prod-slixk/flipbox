@@ -27,6 +27,8 @@ public partial class MainViewModel
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(PlayPreviewCommand))]
     [NotifyCanExecuteChangedFor(nameof(RedetectSelectionCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SaveLoopCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SaveChopsCommand))]
     private Selection? _selection;
 
     /// <summary>Clean trap tempos of the grid in use: the selection's local grid, else the song's.</summary>
