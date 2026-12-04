@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Interop;
 using Flipbox.App.ViewModels;
 using Microsoft.Win32;
@@ -48,6 +49,27 @@ public partial class MainWindow : Window
     private async void OnDrop(object sender, DragEventArgs e)
     {
         if (_vm.CanLoad && DroppedSong(e) is { } path) await _vm.LoadAsync(path);
+    }
+
+    private void OnWaveformRangeSelected(object? sender, Controls.TimeRangeEventArgs e) =>
+        _vm.SelectRange(e.StartSec, e.EndSec);
+
+    private void OnWaveformDownbeatTapped(object? sender, double sec)
+    {
+        if (_vm.SetDownbeatAtCommand.CanExecute(sec)) _vm.SetDownbeatAtCommand.Execute(sec);
+    }
+
+    /// <summary>Leaving the Stretch box commits what was typed (as Enter does).</summary>
+    private void OnStretchBoxLostFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (_vm.ApplyStretchTargetCommand.CanExecute(null)) _vm.ApplyStretchTargetCommand.Execute(null);
+    }
+
+    /// <summary>Stops the preview and closes the audio device.</summary>
+    protected override void OnClosed(EventArgs e)
+    {
+        _vm.Dispose();
+        base.OnClosed(e);
     }
 
     /// <summary>The first dropped file the app can open, or null.</summary>
