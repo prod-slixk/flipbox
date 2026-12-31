@@ -27,7 +27,7 @@ public static class SteadinessAnalyzer
     public const double TempoRangeBpm = 10;
     public const double TempoStepBpm = 0.05;
     /// <summary>
-    /// A local best tempo this close to the global one counts as the same tempo. The spec says ~0.5; 0.4 because
+    /// A local best tempo this close to the global one counts as the same tempo. The design says ~0.5; 0.4 because
     /// Sir Alonne's unsteady intro has a window peaking 0.45 off, while its steady body's local peaks that score
     /// the global tempo below <see cref="MinScoreRatio"/> stay within 0.3 of it.
     /// </summary>

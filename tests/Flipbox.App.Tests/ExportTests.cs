@@ -169,7 +169,7 @@ public sealed class ExportTests : IDisposable
         Assert.Equal("FileNotFoundException", MainViewModel.RenderErrorText(new FileNotFoundException("", "other.dll")));
     }
 
-    /// <summary>Final review fix: two different sections with the same label and length used to get the same loop
+    /// <summary>Regression: two different sections with the same label and length used to get the same loop
     /// name and chop folder, so the second save overwrote the first loop, deleted the first chop set and dropped
     /// its tile.</summary>
     [Fact]

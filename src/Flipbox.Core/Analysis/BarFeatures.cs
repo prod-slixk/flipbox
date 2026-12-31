@@ -6,7 +6,7 @@ namespace Flipbox.Core.Analysis;
 public sealed record BarFeature(int Bar, double RmsDb, double OnsetDensity, double PeakToMean, double CentroidHz,
     double[] Chroma, double[] BandsLog);
 
-/// <summary>Port of the prototype's barFeatures.</summary>
+/// <summary>Measures loudness, onsets, brightness, chroma and band energies for each bar.</summary>
 public static class BarFeatureExtractor
 {
     private const int FrameSize = 8192;

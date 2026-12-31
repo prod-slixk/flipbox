@@ -6,7 +6,7 @@ namespace Flipbox.Core.Analysis;
 /// <param name="Ratio">Strongest group sum / mean of the other groups' sums.</param>
 public readonly record struct MeterResult(int BeatsPerBar, int DownbeatBeat, double Ratio);
 
-/// <summary>Meter by grouping beat-grid envelope strength into 3 vs 4 positions (port of the prototype's grp).</summary>
+/// <summary>Meter by grouping beat-grid envelope strength into 3 vs 4 positions.</summary>
 public static class MeterDetector
 {
     /// <summary>Below this ratio neither grouping shows a clear downbeat and 4/4 is assumed.</summary>

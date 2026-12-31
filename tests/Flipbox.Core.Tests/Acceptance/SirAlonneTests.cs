@@ -4,7 +4,7 @@ using Flipbox.Core.Session;
 
 namespace Flipbox.Core.Tests.Acceptance;
 
-/// <summary>The spec's acceptance check on the user's reference song (read from FLIPBOX_REF_SIR_ALONNE; skipped when unset).</summary>
+/// <summary>The acceptance check from docs/design.md on the user's reference song (read from FLIPBOX_REF_SIR_ALONNE; skipped when unset).</summary>
 public class SirAlonneTests
 {
     [SkippableFact]
@@ -13,12 +13,12 @@ public class SirAlonneTests
         Skip.If(RefSong.Path is null, "FLIPBOX_REF_SIR_ALONNE not set");
         var s = SongSession.Open(RefSong.Path!, 120, 170);
         Assert.InRange(s.Grid.Bpm, 109.45, 109.55); Assert.Equal(3, s.Grid.BeatsPerBar);
-        // The spec's 0.028 s came from the prototype: no onset-bias correction, and a browser decode that skips the
+        // The 0.028 s in docs/design.md came from a prototype: no onset-bias correction, and a browser decode that skips the
         // MP3's 576-sample LAME encoder delay, which Media Foundation keeps. The same physical downbeat in our
-        // timeline is 0.028 + OnsetBiasSec + 576/48000 = 0.0497 s; the spec's +-10 ms tolerance is kept.
+        // timeline is 0.028 + OnsetBiasSec + 576/48000 = 0.0497 s; the +-10 ms tolerance is kept.
         double expected = 0.028 + GridAnalyzer.OnsetBiasSec + 576.0 / 48000;
         Assert.InRange(s.Grid.FirstDownbeatSec, expected - 0.010, expected + 0.010);
-        Assert.Equal(146.0, Assert.Single(s.CleanTempos, t => t.Primary).Bpm); // snapped to a whole BPM (Task 18)
+        Assert.Equal(146.0, Assert.Single(s.CleanTempos, t => t.Primary).Bpm); // snapped to a whole BPM
         for (int b = 1; s.Grid.BarStartSec(b) < 18; b++) Assert.False(s.Analysis.SteadyBars[b - 1]);
         bool Overlaps(LoopSuggestion x, double a, double z) => s.Grid.BarStartSec(x.StartBar) < z && s.Grid.BarStartSec(x.StartBar + x.Bars) > a;
         Assert.Contains(s.Suggestions, x => x.Label == LoopLabel.DarkCalm && Overlaps(x, 78.9, 92.1));
@@ -30,7 +30,7 @@ public class SirAlonneTests
     /// behind Media Foundation) must give the same grid, moved by the delay. At 11 ms it once locked half a beat off.
     /// The bar lines are compared mid-song (+-3 ms), where the grid is fitted: the downbeat at 0 s sits ~94 s of
     /// music away, so the +-0.006 BPM the tempo fit varies by between delays moves it by up to ~6 ms; it is held
-    /// to the spec's +-10 ms downbeat tolerance.
+    /// to the +-10 ms downbeat tolerance.
     /// </summary>
     [SkippableFact]
     public void SirAlonne_SmallDelays_KeepTheSameGrid()

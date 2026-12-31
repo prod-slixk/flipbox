@@ -135,7 +135,7 @@ public class ExporterTests
     private static void AssertNoTempLeft(string root) =>
         Assert.Empty(Directory.GetFileSystemEntries(root, "~flipbox-*", SearchOption.AllDirectories));
 
-    /// <summary>Final review fix: a save that fails midway used to truncate the earlier file.</summary>
+    /// <summary>Regression: a save that fails midway used to truncate the earlier file.</summary>
     [Fact] public void SaveLoop_FailingMidway_KeepsTheEarlierFile()
     {
         var root = NewRoot();
@@ -166,7 +166,7 @@ public class ExporterTests
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
 
-    /// <summary>Final review fix: the old chop set was deleted before the new one was written, so a failure midway
+    /// <summary>Regression: the old chop set was deleted before the new one was written, so a failure midway
     /// lost both.</summary>
     [Fact] public void SaveChops_FailingMidway_KeepsTheEarlierSet()
     {

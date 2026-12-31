@@ -61,7 +61,7 @@ What matters to them:
 
 ## Constraints
 
-- Windows 11. .NET 8 SDK is installed; no Python or ffmpeg on the machine.
+- Windows. Building needs only the .NET SDK: no Python or ffmpeg.
 - Ships as a self-contained app, so it runs without installing a .NET runtime (~70 MB is acceptable). See Distribution for why it's a `.exe` plus one DLL, not a single file.
 
 ## Distribution and licensing
@@ -71,7 +71,7 @@ The user's decision: **open source, possibly sold or monetized later.**
 My calls (open to correction):
 - **App license: MIT.** It allows any future paid edition, donations or store sales, and it's compatible with every dependency. The trade-off: others may also reuse or sell the code. GPL would stop closed forks, but it would also bind the user's own future closed-source options. Changing the license later is possible while the user is the sole author.
 - **SoundTouch (LGPL-2.1) ships as its own replaceable `SoundTouch.dll`** next to `Flipbox.exe`, loaded dynamically. The .NET app is published self-contained and single-file, with SoundTouch excluded from the bundle. The release is a zip with the `.exe`, the DLL, `LICENSE` and `THIRD-PARTY-NOTICES.md` (NAudio MIT, SoundTouch LGPL with a link to its source). This meets the LGPL whether the app is free or sold. Rubber Band is GPL/commercial and stays out.
-- **Git repo in this folder** (`E:\codes\fl studio`, currently not a repo) with a README, LICENSE and notices. Creating a public GitHub repo or publishing releases is a later step the user does or approves; it's not part of the build.
+- **Git repo** with a README, LICENSE and notices. Creating a public GitHub repo or publishing releases is a later step the user does or approves; it's not part of the build.
 - **No copyrighted audio in the repo.** The *Sir Alonne* reference test reads the MP3 from a local path given by an environment variable, and is skipped when it's absent. The prototype's five cut loops in `loops/` stay out of the repo (`.gitignore`). Synthetic test tracks generated in code are what any outside contributor or CI runs.
 - **Name: Flipbox** (chosen by the user). A web search on 2026-11-30 found no music software called Flipbox. Close names in the same space: "Flip" (Andrew Huang's phone sampler), "Flip Sampler" (iOS) and "FlipCraft" (plugin). Before selling, run a proper trademark search (e.g. USPTO), since this was only a web search. Use "for FL Studio" only descriptively, never in the product name or icon, since it's Image-Line's trademark.
 - Works fully offline.
@@ -79,11 +79,11 @@ My calls (open to correction):
 
 ## Reference material
 
-- **Prototype code** (JavaScript, browser-run):
-  - `docs/prototype/bpm-analyzer.html`: FFT, onset envelope, autocorrelation tempo, grid fit, local tempo windows.
-  - `docs/prototype/loop-analysis-snippets.js`: downbeat/meter grouping, fine phase, per-bar features, seam and calm scores, loop render, WAV writer.
-  - `docs/prototype/server.js`: the local helper used to serve the file.
-- **Reference song:** `<your Downloads folder>\Dark Souls II Scholar of the First Sin OST - Sir Alonne (Title).mp3` (3:08, 44.1 kHz stereo MP3). It's the user's file: read it in tests, don't copy it into the repo.
+- **Prototype code** (JavaScript, browser-run), kept [in the v1.0.0 tag](https://github.com/prod-slixk/flipbox/tree/v1.0.0/docs/prototype):
+  - `bpm-analyzer.html`: FFT, onset envelope, autocorrelation tempo, grid fit, local tempo windows.
+  - `loop-analysis-snippets.js`: downbeat/meter grouping, fine phase, per-bar features, seam and calm scores, loop render, WAV writer.
+  - `server.js`: the local helper used to serve the file.
+- **Reference song:** *Sir Alonne* from the Dark Souls II: Scholar of the First Sin soundtrack (3:08, 44.1 kHz stereo MP3). It's the user's file: read it in tests, don't copy it into the repo.
 - **Reference outputs:** the five loops already cut by the prototype, in `loops/`.
 - **Not prototyped** (tune against the acceptance checks): the transient-detection threshold, the "sparse" cutoff, key detection, stretching, chops.
 
@@ -91,14 +91,14 @@ My calls (open to correction):
 
 | Approach | Trade-offs | Outcome |
 |---|---|---|
-| **1. Native C# / .NET 8 WPF app** | Real Windows app; one `.exe`; Windows decodes the audio formats; file drag-out into FL is native. Cost: the prototype's analysis code (JavaScript) must be ported to C#. | **Chosen by the user** |
+| **1. Native C# / .NET WPF app** | Real Windows app; one `.exe`; Windows decodes the audio formats; file drag-out into FL is native. Cost: the prototype's analysis code (JavaScript) must be ported to C#. | **Chosen by the user** |
 | 2. Electron (web tech) | Reuses the JS prototype almost unchanged; easiest waveform UI. Cost: ~150 MB+, slower to open, a web page in a window. | Not chosen |
 | 3. Rust (egui) | Tiny, fast `.exe`. Cost: slowest to build, and drag-out to FL is fiddly, which is the feature used most. | Not chosen |
 
 ## Decided
 
 **Decided with the user:**
-- C#/.NET 8 desktop app, self-contained `.exe`.
+- C#/.NET desktop app, self-contained `.exe`.
 - Open source, possibly monetized later.
 - Clean and stretched exports both available, clean first.
 - Key detection and semitone pitch shifting included.
