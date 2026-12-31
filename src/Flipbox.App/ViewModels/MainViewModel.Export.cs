@@ -80,7 +80,7 @@ public partial class MainViewModel
         if (ShowNoFit()) return;
         if (CurrentRequest() is not { } request)
         {
-            ErrorMessage = "Choose a clean tempo, or switch to Stretched, to save this loop.";
+            ErrorMessage = "Choose a clean tempo, or turn on “Stretch to”, to save this loop.";
             return;
         }
         var job = new ExportJob(session.Clip, request, session.SongName, sel.Label,

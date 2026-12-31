@@ -435,8 +435,22 @@ public sealed class SelectionTests : IDisposable
         Assert.NotNull(vm.Selection);
     }
 
+    [Fact]
+    public async Task LoopProgress_FollowsThePlayer_OnlyWhilePreviewing()
+    {
+        var vm = await Loaded(109.5, 3);
+        _player.Progress = 0.4;
+        Assert.Equal(0, vm.LoopProgress);
+        var g = vm.Session!.Grid; vm.SelectRange(g.BarStartSec(5), g.BarStartSec(13));
+        vm.PlayPreviewCommand.Execute(null);
+        Assert.Equal(0.4, vm.LoopProgress);
+        vm.StopPreviewCommand.Execute(null);
+        Assert.Equal(0, vm.LoopProgress);
+    }
+
     private sealed class FakePlayer : ILoopPlayer
     {
+        public double Progress { get; set; }
         public List<PreviewMix> Mixes { get; } = new();
         public List<(RenderedLoop Loop, double ClickBpm, bool Click)> Plays =>
             Mixes.Select(m => (m.Loop, m.ClickBpm, m.Click)).ToList();

@@ -71,7 +71,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private AppSettings _settings;
 
-    /// <summary>e.g. "109.5 BPM · 3/4 · D minor (likely)"; empty with no song.</summary>
+    /// <summary>The tempo, meter and key as shown in large type; null with no song.</summary>
+    [ObservableProperty]
+    private SongFacts? _facts;
+
+    /// <summary><see cref="Facts"/> as one line for screen readers, e.g. "109.5 BPM · 3/4 · D minor (likely)"; empty with no song.</summary>
     [ObservableProperty]
     private string _headerText = "";
 
@@ -212,24 +216,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
             c.NotifyCanExecuteChanged();
     }
 
-    /// <summary>Shows <paramref name="snapshot"/> (one read of a session's state): Snapshot, header and tempo box.</summary>
+    /// <summary>Shows <paramref name="snapshot"/> (one read of a session's state): Snapshot, facts, header and tempo box.</summary>
     private void Show(SessionSnapshot? snapshot)
     {
         Snapshot = snapshot;
-        HeaderText = snapshot is null ? "" : FormatHeader(snapshot, _gridEditedByUser);
+        Facts = snapshot is null ? null : SongFacts.From(snapshot, _gridEditedByUser);
+        HeaderText = Facts?.HeaderText ?? "";
         BpmText = snapshot is null ? "" : snapshot.Grid.Bpm.ToString("0.##", CultureInfo.InvariantCulture);
-    }
-
-    /// <summary>"109.5 BPM · 3/4 · D minor (likely)", "key unclear" without a clear key, then " · check the grid"
-    /// when the grid was detected with less than high confidence and the user hasn't edited it since
-    /// (<paramref name="gridEditedByUser"/>: they have taken control, so the detection's confidence no longer applies).</summary>
-    public static string FormatHeader(SessionSnapshot snapshot, bool gridEditedByUser = false)
-    {
-        var grid = snapshot.Grid;
-        var key = snapshot.SongKey;
-        var text = $"{grid.Bpm.ToString("0.#", CultureInfo.InvariantCulture)} BPM · {grid.BeatsPerBar}/4 · "
-                   + (key.Clear ? $"{key.DisplayName} (likely)" : "key unclear");
-        return snapshot.Analysis.Confidence == Confidence.High || gridEditedByUser ? text : text + " · check the grid";
     }
 
     /// <summary>The song's waveform envelope (computed once per song).</summary>

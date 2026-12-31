@@ -1,8 +1,10 @@
+using System.ComponentModel;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
 using Flipbox.App.ViewModels;
 using Microsoft.Win32;
 
@@ -20,17 +22,49 @@ public partial class MainWindow : Window
         var area = SystemParameters.WorkArea;
         Width = Math.Min(Width, area.Width);
         Height = Math.Min(Height, area.Height);
+        vm.PropertyChanged += OnViewModelChanged;
     }
+
+    /// <summary>Below this width the record and waveform shrink and the saved files get a row of their own.</summary>
+    private const double NarrowWidth = 900;
+
+    public static readonly DependencyProperty IsNarrowProperty =
+        DependencyProperty.Register(nameof(IsNarrow), typeof(bool), typeof(MainWindow), new PropertyMetadata(false));
+
+    /// <summary>The window is too narrow for the full layout (the styles in MainWindow.xaml switch on it).</summary>
+    public bool IsNarrow
+    {
+        get => (bool)GetValue(IsNarrowProperty);
+        private set => SetValue(IsNarrowProperty, value);
+    }
+
+    protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
+    {
+        base.OnRenderSizeChanged(sizeInfo);
+        IsNarrow = ActualWidth < NarrowWidth;
+    }
+
+    /// <summary>While the preview is on, the ring around the record follows the loop, once per frame.</summary>
+    private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(MainViewModel.IsPreviewOn)) return;
+        CompositionTarget.Rendering -= OnFrame;
+        if (_vm.IsPreviewOn) CompositionTarget.Rendering += OnFrame;
+    }
+
+    private void OnFrame(object? sender, EventArgs e) => PlayingRecord.Progress = _vm.LoopProgress;
 
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
-        // Dark title bar to match the theme (Windows 10 20H1 and later; ignored where unsupported).
-        int on = 1;
-        _ = DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, DwmwaUseImmersiveDarkMode, ref on, sizeof(int));
+        // Dark title bar (Windows 10 20H1 and later) in the window's own colour (Windows 11); ignored where unsupported.
+        var handle = new WindowInteropHelper(this).Handle;
+        int on = 1, caption = 0x130A03; // #030A13, as 0x00BBGGRR
+        _ = DwmSetWindowAttribute(handle, DwmwaUseImmersiveDarkMode, ref on, sizeof(int));
+        _ = DwmSetWindowAttribute(handle, DwmwaCaptionColor, ref caption, sizeof(int));
     }
 
-    private const int DwmwaUseImmersiveDarkMode = 20;
+    private const int DwmwaUseImmersiveDarkMode = 20, DwmwaCaptionColor = 35;
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
@@ -114,6 +148,15 @@ public partial class MainWindow : Window
         if (_vm.SetDownbeatAtCommand.CanExecute(sec)) _vm.SetDownbeatAtCommand.Execute(sec);
     }
 
+    /// <summary>At either end of the list the wheel scrolls the page, in case the window is too short to show it all.</summary>
+    private void OnListMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        bool atEnd = e.Delta > 0 ? LoopList.VerticalOffset <= 0 : LoopList.VerticalOffset >= LoopList.ScrollableHeight;
+        if (!atEnd) return;
+        e.Handled = true;
+        Page.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta) { RoutedEvent = MouseWheelEvent });
+    }
+
     /// <summary>Leaving the Stretch box commits what was typed (as Enter does).</summary>
     private void OnStretchBoxLostFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
@@ -123,6 +166,8 @@ public partial class MainWindow : Window
     /// <summary>Stops the preview and closes the audio device.</summary>
     protected override void OnClosed(EventArgs e)
     {
+        CompositionTarget.Rendering -= OnFrame;
+        _vm.PropertyChanged -= OnViewModelChanged;
         _vm.Dispose();
         base.OnClosed(e);
     }

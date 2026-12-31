@@ -1,4 +1,9 @@
-# Flipbox
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/FB%20V1%20Logo/FB%20V1%20Logo.svg">
+    <img src="assets/FB%20V1%20Logo/FB%20V1%20Logo%20%28light%20background%29.svg" alt="Flipbox" height="72">
+  </picture>
+</h1>
 
 Flipbox is a Windows app that turns a song into trap-ready loops and chops for FL Studio. Drop in an audio file and it
 finds the tempo, bars and key, suggests sections worth looping, and saves the one you pick as a 24-bit WAV that is an
@@ -13,7 +18,7 @@ Flipbox is free, open source and works offline.
 **[Download the latest release](https://github.com/prod-slixk/flipbox/releases/latest)** (Windows 10 or 11, 64-bit)
 
 **Contents:** [Install](#install) · [Make your first loop](#make-your-first-loop) · [Using Flipbox](#using-flipbox) ·
-[Exported files](#exported-files) · [Troubleshooting](#troubleshooting) · [Build from source](#build-from-source) ·
+[Exported files](#exported-files) · [Works with](#works-with) · [Troubleshooting](#troubleshooting) · [Build from source](#build-from-source) ·
 [License](#license)
 
 ## Install
@@ -31,9 +36,9 @@ To uninstall, delete the folder and `%AppData%\Flipbox`, where the settings are 
 ## Make your first loop
 
 1. Drop a song on the window, or click **Open…**. Flipbox reads MP3, WAV, FLAC, M4A and AAC.
-2. Look at the header, for example `109.5 BPM · 3/4 · D minor (likely)`. If it ends with `check the grid`, Flipbox
-   isn't sure about the tempo or bars; see [Fix the grid](#fix-the-grid).
-3. Under **Suggested loops**, press **▶** on one. It plays on repeat with a metronome click. If the click sits on the
+2. Look at the large line above the waveform, for example **109.5 BPM 3/4 D minor**. If it ends with "check the grid",
+   Flipbox isn't sure about the tempo or bars; see [Fix the grid](#fix-the-grid).
+3. Under **Suggested loops**, click the play button on one. It plays on repeat with a metronome click. If the click sits on the
    beat, the grid is right.
 4. Click **Save loop**.
 5. Drag the tile that appears onto FL Studio's playlist or channel rack.
@@ -49,21 +54,21 @@ To uninstall, delete the folder and `%AppData%\Flipbox`, where the settings are 
 - **full/loud**: the loudest parts
 - **sparse**: few, distinct hits, which makes it good for chopping
 
-The stars rate how smoothly the end of the section leads back into its start. `weak seam` means you'll probably hear the
+The stars rate how smoothly the end of the section leads back into its start. "weak seam" means you'll probably hear the
 loop restart.
 
 To choose your own section, drag on the waveform. The selection snaps to whole bars, and grows if needed so the loop is
 a whole number of bars in FL. A single click selects one bar.
 
-Amber shading marks parts that don't follow the song's main tempo, such as a free-time intro. Flipbox never suggests
+An amber line under the waveform marks parts that don't follow the song's main tempo, such as a free-time intro. Flipbox never suggests
 loops from them. If you select one yourself, it works out the tempo and bars again for just that section. You can do the
-same anywhere with **re-detect for selection**.
+same anywhere with **Re-detect tempo here**.
 
 ### Choose the tempo
 
-**Clean trap tempos** are the tempos the song's bars already fit. Click one to use it. The highlighted one is what the
-loop will be cut at, and greyed ones fall outside your trap range (120 to 170 BPM unless you change it under
-**edit grid**).
+The tempos next to **Clean** are the ones the song's bars already fit. Click one to use it. The highlighted one is what
+the loop will be cut at, and greyed ones fall outside your trap range (120 to 170 BPM unless you change it under
+**Edit grid**).
 
 | Song | Clean tempos | What happens |
 | --- | --- | --- |
@@ -72,21 +77,23 @@ loop will be cut at, and greyed ones fall outside your trap range (120 to 170 BP
 | 109.5 BPM, 3/4 | **146**, 73 | Each 3/4 bar becomes one 4/4 bar |
 | 95 BPM, 4/4 | 190, 95 | Neither is in the trap range, so **Stretch to** is pre-filled with 170 |
 
-For any other tempo, type it in **Stretch to**, press Enter and switch from **Clean** to **Stretched**. The pitch stays
-the same. A warning shows how far you're stretching once it passes 8% either way, where the sound starts to change
-noticeably.
+For any other tempo, type it next to **Stretch to**, press Enter and click **Stretch to**. The pitch stays the same. A
+warning shows how far you're stretching once it passes 8% either way, where the sound starts to change noticeably. To go
+back, click a clean tempo.
 
-**Pitch** moves the loop up or down by as much as 12 semitones without changing its tempo, in either mode.
+**Pitch** moves the loop up or down by as much as 12 semitones without changing its tempo, clean or stretched.
 
 ### Preview
 
-**▶ Play** loops the selection exactly as it will be saved, and keeps up when you change the tempo, pitch or
-selection. **click** turns the metronome on or off. It ticks at the tempo you'll set in FL, so it's the quickest way to
+Click the record to play the selection exactly as it will be saved, over and over. It keeps up when you change the tempo,
+pitch or selection, and the ring around the record shows how far through the loop you are. Click the record again to
+stop. **Click** turns the metronome on or off. It ticks at the tempo you'll set in FL, so it's the quickest way to
 hear whether the grid is right.
 
 ### Fix the grid
 
-Every cut depends on the grid, so correct it before saving if the click is off. Open **edit grid**:
+Every cut depends on the grid, so correct it before saving if the click is off. Open **Edit grid**, which also draws the
+bar lines on the waveform:
 
 | Problem | Fix |
 | --- | --- |
@@ -103,9 +110,9 @@ Songs with a strong off-beat, such as open hats on every "and", are the likelies
 
 **Save loop** saves the selection as one WAV. **Save chops** slices the same loop into numbered one-shots:
 
-- **beats**: one file per beat of the song, so a 3/4 song gives three per bar
-- **bars**: one file per bar of the song
-- **hits**: one file per detected hit
+- **Beats**: one file per beat of the song, so a 3/4 song gives three per bar
+- **Bars**: one file per bar of the song
+- **Hits**: one file per detected hit
 
 Each save adds a tile you can drag into FL Studio, or anywhere else that accepts files. A chop tile drags the whole set.
 
@@ -137,6 +144,20 @@ earlier file.
 - **Chops** get short fades to prevent clicks, and the whole set shares one level change, so quiet hits stay quieter
   than loud ones.
 
+## Works with
+
+Flipbox saves ordinary 24-bit WAV files, so any music program that opens those can use them. Dragging straight from
+Flipbox:
+
+| Program | Dragging from Flipbox |
+| --- | --- |
+| FL Studio | Tested |
+| Ableton Live | Not tested yet. Live [takes audio files dragged in from outside](https://help.ableton.com/hc/en-us/articles/360011998859) |
+| Pro Tools | Not tested yet. Avid says you can [drag audio files in from File Explorer](https://apps.avid.com/proToolsFirstHelp/version12.3/enu/Pro%20Tools%20First%20Help/sess7.import.17.09.html) |
+| PreSonus Studio One | Not tested yet. If nothing happens, see [PreSonus' fix for dragging on Windows](https://support.presonus.com/hc/en-us/articles/9195395885325-Studio-One-6-Drag-and-Drop-functionality-not-working-in-Windows) |
+
+If dragging doesn't work, import the file from your Flipbox folder instead.
+
 ## What it doesn't do
 
 - It only knows 3/4 and 4/4, and uses one main tempo per song. Sections with their own tempo need selecting by hand.
@@ -155,10 +176,10 @@ first.
 **"No whole FL bar … fits before the end of the song"**: start the selection earlier.
 
 **The loop drifts against FL's grid**: check that FL's tempo is exactly the BPM in the file name. If it is, the detected
-tempo was off: turn on **click**, [fix the grid](#fix-the-grid) and save again.
+tempo was off: turn on **Click**, [fix the grid](#fix-the-grid) and save again.
 
-**The tempo shows 120 BPM and the whole song is shaded**: Flipbox found no beat, which happens with silence and with
-clips under 4 seconds. Set the tempo yourself under **edit grid**.
+**The tempo shows 120 BPM and the amber line runs under the whole song**: Flipbox found no beat, which happens with silence and with
+clips under 4 seconds. Set the tempo yourself under **Edit grid**.
 
 For anything else, [open an issue](https://github.com/prod-slixk/flipbox/issues) with the message you saw and the file
 type you opened.
@@ -178,6 +199,7 @@ dotnet run --project src/Flipbox.App
 | --- | --- |
 | `src/Flipbox.Core` | Decoding, analysis, rendering and export, with no UI |
 | `src/Flipbox.App` | The WPF app: window, waveform, preview player, settings |
+| `assets/FB V1 Logo` | The logo and icon files |
 | `tests` | xUnit tests for both |
 | `docs/design.md` | The original design: goals, analysis method and export rules |
 
@@ -223,7 +245,11 @@ If the .NET SDK version in `.github/workflows/build.yml` changes, update the run
 ## License
 
 Flipbox is under the [MIT License](LICENSE). It uses NAudio and CommunityToolkit.Mvvm (MIT) and SoundTouch.Net
-(LGPL-2.1); their licenses are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+(LGPL-2.1), and the Sofia Sans fonts (SIL Open Font License); their licenses are in
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+The license covers the code. The Slixk Sound name and the Flipbox logo (`assets/FB V1 Logo`) aren't free to reuse: if you
+publish your own version, give it your own name and logo.
 
 Flipbox is an independent project. It is not affiliated with, endorsed by or sponsored by Image-Line, the maker of FL
 Studio. FL Studio is a trademark of Image-Line.

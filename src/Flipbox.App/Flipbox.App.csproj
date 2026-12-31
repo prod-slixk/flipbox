@@ -6,6 +6,7 @@
     <AssemblyName>Flipbox</AssemblyName>
     <RootNamespace>Flipbox.App</RootNamespace>
     <Version>1.0.1</Version>
+    <ApplicationIcon>..\..\assets\FB V1 Logo\FB V1 Logo icon.ico</ApplicationIcon>
   </PropertyGroup>
 
   <!-- `dotnet publish -c Release -o publish`: one self-contained Flipbox.exe, with SoundTouch.Net.dll beside it. -->
@@ -16,6 +17,12 @@
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
   </PropertyGroup>
+
+  <!-- Packed into the exe: the window icon and the fonts (licenses in THIRD-PARTY-NOTICES.md). -->
+  <ItemGroup>
+    <Resource Include="$(ApplicationIcon)" Link="icon.ico" />
+    <Resource Include="Fonts\**\*.ttf" />
+  </ItemGroup>
 
   <!-- The licenses ship next to the exe. -->
   <ItemGroup>

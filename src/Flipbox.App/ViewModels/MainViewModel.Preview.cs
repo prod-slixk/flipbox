@@ -31,6 +31,10 @@ public partial class MainViewModel
     [ObservableProperty]
     private bool _isRendering;
 
+    /// <summary>How far through the loop the preview is, 0 to 1; 0 while nothing plays. Changes all the time without
+    /// notifying: read it once per frame.</summary>
+    public double LoopProgress => IsPreviewOn && !IsRendering && _player is { } player ? player.Progress : 0;
+
     /// <summary>Preview plays a click on the beats at the target tempo (remembered).</summary>
     public bool ClickOn
     {
