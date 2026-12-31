@@ -8,7 +8,7 @@ Flipbox (`Flipbox.exe`) includes the open-source libraries below. Flipbox itself
 | NAudio (NAudio, NAudio.Core, NAudio.Asio, NAudio.Midi, NAudio.Wasapi, NAudio.WinForms, NAudio.WinMM) | 2.4.0 | MIT | https://github.com/naudio/NAudio |
 | CommunityToolkit.Mvvm | 8.2.2 | MIT | https://github.com/CommunityToolkit/dotnet |
 | SoundTouch.Net | 2.3.2 | LGPL-2.1 (or later) | https://github.com/owoudenberg/soundtouch.net |
-| .NET runtime and WPF (Microsoft.NETCore.App, Microsoft.WindowsDesktop.App, win-x64) | 8.0.34 | MIT | https://github.com/dotnet/runtime, https://github.com/dotnet/wpf |
+| .NET runtime and WPF (Microsoft.NETCore.App, Microsoft.WindowsDesktop.App, win-x64) | 10.0.16 | MIT | https://github.com/dotnet/runtime, https://github.com/dotnet/wpf |
 
 ---
 
@@ -16,7 +16,7 @@ Flipbox (`Flipbox.exe`) includes the open-source libraries below. Flipbox itself
 
 Flipbox is published self-contained: `Flipbox.exe` carries the .NET runtime and WPF, and the `*_cor3.dll` files next
 to it are part of WPF. Their license, as included in the Microsoft.NETCore.App and Microsoft.WindowsDesktop.App
-runtime packs (8.0.34):
+runtime packs (10.0.16):
 
 ```text
 The MIT License (MIT)
