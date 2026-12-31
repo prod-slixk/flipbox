@@ -1,12 +1,13 @@
 # Tests and packages Flipbox on Windows for every pull request and push to main.
-# Pushing a tag such as v1.0.0 also publishes that package as a GitHub release.
-name: build
+# "Run workflow" on the Actions page (on main) also publishes that package as a GitHub release, tagged with the
+# version in Flipbox.App.csproj. It fails, changing nothing, if that version is already released.
+name: Build and release
 
 on:
   push:
     branches: [main]
-    tags: ['v*']
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -19,6 +20,8 @@ env:
 jobs:
   build:
     runs-on: windows-latest
+    outputs:
+      version: ${{ steps.package.outputs.version }}
     steps:
       - uses: actions/checkout@v7
 
@@ -56,11 +59,10 @@ jobs:
           Stop-Process $app
 
       - name: Package
+        id: package
         run: |
           $version = dotnet msbuild src/Flipbox.App -getProperty:Version
-          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
-            throw "Tag $env:GITHUB_REF_NAME does not match version $version in Flipbox.App.csproj."
-          }
+          "version=$version" >> $env:GITHUB_OUTPUT
           Compress-Archive publish\* "Flipbox-$version-win-x64.zip"
           Get-ChildItem publish, *.zip | Format-Table Name, Length
 
@@ -71,7 +73,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: github.ref_type == 'tag'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -87,6 +89,7 @@ jobs:
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
         run: >
-          gh release create "$GITHUB_REF_NAME" package/*.zip --verify-tag
-          --title "Flipbox ${GITHUB_REF_NAME#v}" --notes-file "docs/releases/$GITHUB_REF_NAME.md"
+          gh release create "v$VERSION" package/*.zip --target "$GITHUB_SHA"
+          --title "Flipbox $VERSION" --notes-file "docs/releases/v$VERSION.md"
