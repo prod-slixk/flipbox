@@ -1,0 +1,92 @@
+# Tests and packages Flipbox on Windows for every pull request and push to main.
+# Pushing a tag such as v1.0.0 also publishes that package as a GitHub release.
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  # The SDK decides which .NET runtime goes into Flipbox.exe: 8.0.428 bundles 8.0.34, the version
+  # THIRD-PARTY-NOTICES.md states. Change the two together.
+  DOTNET_SDK: 8.0.428
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: ${{ env.DOTNET_SDK }}
+
+      # The runner also has newer SDKs, and dotnet picks the newest one unless told otherwise.
+      - name: Pin the SDK
+        run: dotnet new globaljson --sdk-version $env:DOTNET_SDK --roll-forward disable
+
+      - name: Test
+        run: dotnet test Flipbox.sln -c Release
+
+      - name: Publish
+        run: dotnet publish src/Flipbox.App -c Release -o publish
+
+      - name: Check that the published app starts
+        run: |
+          Add-Type -AssemblyName UIAutomationClient
+          $app = Start-Process publish\Flipbox.exe -PassThru
+          $window = $null
+          for ($i = 0; $i -lt 60 -and -not $window; $i++) {
+            Start-Sleep -Seconds 1
+            $app.Refresh()
+            if ($app.HasExited) { throw "Flipbox.exe exited with code $($app.ExitCode)." }
+            if ($app.MainWindowHandle -ne 0) {
+              $window = [System.Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle).Current
+            }
+          }
+          if (-not $window) { throw 'Flipbox.exe showed no window within 60 seconds.' }
+          # A startup error shows a message box instead, whose class is #32770.
+          if ($window.ClassName -ne 'Window') { throw "Expected the main window, got '$($window.ClassName)'." }
+          "Main window '$($window.Name)' opened."
+          Stop-Process $app
+
+      - name: Package
+        run: |
+          $version = dotnet msbuild src/Flipbox.App -getProperty:Version
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
+            throw "Tag $env:GITHUB_REF_NAME does not match version $version in Flipbox.App.csproj."
+          }
+          Compress-Archive publish\* "Flipbox-$version-win-x64.zip"
+          Get-ChildItem publish, *.zip | Format-Table Name, Length
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package
+          path: Flipbox-*-win-x64.zip
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: package
+          path: package
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" package/*.zip --verify-tag
+          --title "Flipbox ${GITHUB_REF_NAME#v}" --notes-file "docs/releases/$GITHUB_REF_NAME.md"

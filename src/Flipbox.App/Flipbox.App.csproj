@@ -9,6 +9,7 @@
     <Nullable>enable</Nullable>
     <AssemblyName>Flipbox</AssemblyName>
     <RootNamespace>Flipbox.App</RootNamespace>
+    <Version>1.0.0</Version>
   </PropertyGroup>
 
   <!-- `dotnet publish -c Release -o publish`: one self-contained Flipbox.exe, with SoundTouch.Net.dll beside it. -->
