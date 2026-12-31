@@ -211,10 +211,15 @@ replace it, as its LGPL license allows.
 
 1. Set `<Version>` in `src/Flipbox.App/Flipbox.App.csproj`.
 2. Write the release notes in `docs/releases/v<version>.md`.
-3. Merge to `main`, then push a tag named `v<version>`.
+3. Merge both to `main`.
+4. Open [Build and release](https://github.com/prod-slixk/flipbox/actions/workflows/build.yml) on the Actions page,
+   click **Run workflow**, keep the branch on `main` and confirm.
 
-GitHub Actions tests, packages and publishes the release from that tag. If the .NET SDK version in
-`.github/workflows/build.yml` changes, update the runtime version in `THIRD-PARTY-NOTICES.md` to match.
+GitHub then tests and packages Flipbox, creates the `v<version>` tag and publishes the release. If that version is
+already released, the run fails and changes nothing.
+
+If the .NET SDK version in `.github/workflows/build.yml` changes, update the runtime version in
+`THIRD-PARTY-NOTICES.md` to match.
 
 ## License
 
