@@ -2,7 +2,7 @@ using Flipbox.Core.Dsp;
 
 namespace Flipbox.Core.Analysis;
 
-/// <summary>Spectral-flux onset envelope (port of the prototype's onsetEnvelope).</summary>
+/// <summary>Spectral-flux onset envelope.</summary>
 public sealed class OnsetEnvelope
 {
     public const int FrameSize = 2048;
@@ -80,9 +80,8 @@ public sealed class OnsetEnvelope
             }
         });
 
-        // Subtract the centred local mean (+-0.5 s) and half-wave rectify. Unlike the prototype
-        // (which leaves the last half-second at zero), the window is clipped at both ends, so
-        // onsets near the end of the clip are kept.
+        // Subtract the centred local mean (+-0.5 s) and half-wave rectify. The window is
+        // clipped at both ends, so onsets near the end of the clip are kept.
         int w = (int)Math.Round(((double)sampleRate / Hop) * 0.5);
         var prefix = new double[frames + 1];
         for (int i = 0; i < frames; i++) prefix[i + 1] = prefix[i] + env[i];

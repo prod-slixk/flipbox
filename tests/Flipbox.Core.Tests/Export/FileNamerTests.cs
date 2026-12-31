@@ -25,7 +25,7 @@ public class FileNamerTests
     [Fact] public void LoopName_SanitizesSong() => Assert.StartsWith("What_ A_Song_ - ",
         FileNamer.LoopFileName("What? A:Song*", LoopLabel.Custom, 4, 146, null, false, 0, 10));
 
-    /// <summary>Final review fix: two sections with the same label, length, tempo and key got the same name (Sir
+    /// <summary>Regression: two sections with the same label, length, tempo and key got the same name (Sir
     /// Alonne's bars 71-74 and 26-29), so saving one overwrote the other. The section's start tells them apart.</summary>
     [Fact] public void LoopName_DifferentStarts_DifferentNames()
     {

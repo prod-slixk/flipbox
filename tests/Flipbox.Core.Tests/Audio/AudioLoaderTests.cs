@@ -27,7 +27,7 @@ public class AudioLoaderTests
         finally { File.Delete(p); }
     }
 
-    /// <summary>Final review fix: Media Foundation (MP3/FLAC/M4A…) was asked for PCM and gave 16-bit, so every
+    /// <summary>Regression: Media Foundation (MP3/FLAC/M4A…) was asked for PCM and gave 16-bit, so every
     /// decoded sample was a multiple of 1/32768 and a 24-bit source lost its low 8 bits. Asking for float keeps the
     /// decoder's full resolution. An MP3 (encoded here by Windows' own MP3 encoder) decodes to values between the
     /// 16-bit steps.</summary>

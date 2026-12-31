@@ -179,8 +179,7 @@ dotnet run --project src/Flipbox.App
 | `src/Flipbox.Core` | Decoding, analysis, rendering and export, with no UI |
 | `src/Flipbox.App` | The WPF app: window, waveform, preview player, settings |
 | `tests` | xUnit tests for both |
-| `docs/superpowers` | The original design and implementation plan |
-| `docs/prototype` | The JavaScript prototype the analysis was ported from |
+| `docs/design.md` | The original design: goals, analysis method and export rules |
 
 ### Test
 

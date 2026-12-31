@@ -103,7 +103,7 @@ public class LoopFinderTests
         Assert.All(s, x => Assert.True(x.WeakSeam));
     }
 
-    /// <summary>Final review fix (spec §13: suggestions only from bars that match the song grid): with no steady bar
+    /// <summary>Suggestions come only from bars that match the song grid: with no steady bar
     /// there is nothing to suggest, not even weak-seam picks.</summary>
     [Fact]
     public void Suggest_AllBarsUnsteady_ReturnsEmpty()

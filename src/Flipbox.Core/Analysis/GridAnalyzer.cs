@@ -129,7 +129,7 @@ public static class GridAnalyzer
     /// frame is left out as in <see cref="MeterDetector"/> and <see cref="TempoEstimator"/>, since
     /// <see cref="OnsetEnvelope.Interp"/> reads 0 there), corrected by <see cref="OnsetBiasSec"/>.
     /// Ties go to the smallest shift, so a beatless window returns <paramref name="approx"/>'s downbeat.
-    /// Port of the prototype's localPhaseMs. Not folded.
+    /// Not folded.
     /// </summary>
     public static double FineDownbeatSec(OnsetEnvelope env, BeatGrid approx, int startFrame, int endFrame) =>
         Fine(env, approx, startFrame, endFrame).Sec;

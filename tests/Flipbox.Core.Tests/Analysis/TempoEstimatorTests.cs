@@ -30,7 +30,7 @@ public class TempoEstimatorTests
         var env = Env(120, 4, 30);
         var r = TempoEstimator.Refine(env, 120, 2, 0.01, 0, env.Values.Length);
         double period = env.FramesPerSecond * 60 / r.Bpm;
-        // Flux peaks ~6-12 ms (1-2 frames) before the click plus the 5 ms attack; Task 5 owns the calibrated bias.
+        // Flux peaks ~6-12 ms (1-2 frames) before the click plus the 5 ms attack; GridAnalyzer.OnsetBiasSec corrects for it.
         Assert.InRange(Math.Abs(WrapDiff(r.PhaseFrame, env.SecToFrame(0.37), period)), 0, 3);
     }
 

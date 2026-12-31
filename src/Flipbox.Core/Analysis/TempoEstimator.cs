@@ -2,7 +2,7 @@ namespace Flipbox.Core.Analysis;
 
 public readonly record struct TempoCandidate(double Bpm, double Score, double WeightedScore);
 
-/// <summary>Tempo estimation (port of the prototype's acfTempo and gridScore).</summary>
+/// <summary>Tempo estimation: autocorrelation for the candidates, then a beat-grid fit.</summary>
 public static class TempoEstimator
 {
     private const int PhaseSteps = 48;

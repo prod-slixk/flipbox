@@ -46,7 +46,7 @@ public sealed class SelectionTests : IDisposable
     private Task<MainViewModel> Loaded(double bpm, int beatsPerBar, double firstDownbeatSec = 0.37) =>
         LoadedClip(TestSignals.ClickTrack(bpm, beatsPerBar, firstDownbeatSec, 60));
 
-    /// <summary>Task 6's song: 20 s at 118 BPM 4/4, then 60 s at 109.5 BPM 3/4.</summary>
+    /// <summary>20 s at 118 BPM 4/4, then 60 s at 109.5 BPM 3/4.</summary>
     private Task<MainViewModel> LoadedTwoTempo() => LoadedClip(TestSignals.Concat(
         TestSignals.ClickTrack(118, 4, 0.2, 20), TestSignals.ClickTrack(109.5, 3, 0.0, 60)));
 
@@ -84,7 +84,7 @@ public sealed class SelectionTests : IDisposable
     [Fact]
     public async Task SelectRange_InUnsteadyIntro_UsesLocalGrid()
     {
-        var vm = await LoadedTwoTempo(); // Task 6's TwoTempoSong
+        var vm = await LoadedTwoTempo();
         vm.SelectRange(4, 16); Assert.True(vm.Selection!.LocalGrid); Assert.InRange(vm.Selection.Grid.Bpm, 117.9, 118.1);
         // The local grid's clean tempos are offered for this selection.
         Assert.Equal(CleanTempoCalculator.Compute(vm.Selection.Grid, 120, 170), vm.CleanTempos);
@@ -333,7 +333,7 @@ public sealed class SelectionTests : IDisposable
         Assert.Equal(2, _player.Mixes.Count);
     }
 
-    /// <summary>Final review fix: a clean tempo snapped down to a whole BPM (146.03 shown as 146) makes the cut a
+    /// <summary>Regression: a clean tempo snapped down to a whole BPM (146.03 shown as 146) makes the cut a
     /// few ms longer than the song bars, so 8 FL bars from the last 8 bars ran past the end of the file and the
     /// render threw. The selection now rounds down to the most whole FL bars that fit.</summary>
     [Fact]
@@ -361,7 +361,7 @@ public sealed class SelectionTests : IDisposable
         Assert.Equal("", vm.ErrorMessage);
     }
 
-    /// <summary>Final review fix: when not even one whole FL bar fits before the end (the last song bar at the
+    /// <summary>Regression: when not even one whole FL bar fits before the end (the last song bar at the
     /// half-time clean tempo needs two), say so instead of the renderer's "extends past the end" exception.</summary>
     [Fact]
     public async Task SelectRange_AtTheSongsEnd_NothingFits_SaysSo()
@@ -390,7 +390,7 @@ public sealed class SelectionTests : IDisposable
         Assert.NotNull(vm.RenderCurrent());
     }
 
-    /// <summary>Final review fix: the seam tooltip and the selection line's FL bars followed the user's culture
+    /// <summary>Regression: the seam tooltip and the selection line's FL bars followed the user's culture
     /// ("0,85" on a German Windows) while every other number in the app is invariant.</summary>
     [Fact]
     public async Task Numbers_AreInvariant_UnderAGermanCulture()

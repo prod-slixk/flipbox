@@ -72,7 +72,7 @@ public class LoopRendererCleanTests
         }
     }
 
-    /// <summary>Final review fix: with (almost) nothing after the loop end there is no seam crossfade, so the wrap
+    /// <summary>Regression: with (almost) nothing after the loop end there is no seam crossfade, so the wrap
     /// jumped straight from the last sample to the first and clicked. A ~2 ms fade-out at the end and fade-in at the
     /// start replace it; the rest is the plain cut.</summary>
     [Theory]

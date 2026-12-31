@@ -206,7 +206,7 @@ public class SongSessionTests
         Assert.Equal(GridAnalyzer.AnalyzeRegion(s.Envelope, s.Grid, 4, 16), local);
     }
 
-    /// <summary>Final review fix: LocalGrid fell back to (and padded with) the session's current grid, which a grid
+    /// <summary>Regression: LocalGrid fell back to (and padded with) the session's current grid, which a grid
     /// edit on another thread may already have replaced; the caller's snapshot grid is used instead.</summary>
     [Fact]
     public void LocalGrid_FallsBackToTheGivenGrid()
