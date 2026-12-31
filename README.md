@@ -1,51 +1,225 @@
 # Flipbox
 
-Flipbox is a Windows app that turns songs into trap-ready loops for FL Studio. Open a song and it:
+Flipbox is a Windows app that turns a song into trap-ready loops and chops for FL Studio. Drop in an audio file and it
+finds the tempo, bars and key, suggests sections worth looping, and saves the one you pick as a 24-bit WAV that is an
+exact number of bars long. You drag that file from Flipbox straight into FL.
 
-- finds the tempo, meter, downbeat and key, and lets you fix the grid if it's off
-- suggests loop-worthy sections (dark/calm, full/loud, sparse) and lets you pick any bars yourself
-- offers "clean" trap tempos the bars already fit exactly (e.g. a 109.5 BPM song in 3/4 is 8 bars at 146 BPM), so a
-  loop lines up with the FL Studio grid without being stretched; or time-stretches it to any tempo you choose
-- previews the loop on repeat, optionally pitch-shifted
-- saves the loop, or its chops (per beat, per bar or per hit), as 24-bit WAV files at the song's own sample rate,
-  named like `Song - dark-calm 8 bars 146bpm Dmin from 1m19s [clean].wav`
-- lets you drag the saved files straight onto FL Studio's playlist or channel rack
+It first looks for trap tempos the song already fits. A 3/4 song at 109.5 BPM has bars exactly as long as 4/4 bars at
+146 BPM, so Flipbox can cut 8 of them as an 8-bar loop at 146 without stretching anything. If no tempo fits, or you want
+a different one, it time-stretches the loop instead.
 
-Everything runs offline. Flipbox is an independent project; it is not affiliated with, endorsed by or sponsored by
-Image-Line, the maker of FL Studio. FL Studio is a trademark of Image-Line.
+Flipbox is free, open source and works offline.
 
-## Requirements
+**[Download the latest release](https://github.com/prod-slixk/flipbox/releases/latest)** (Windows 10 or 11, 64-bit)
 
-- Windows 10 or 11, x64
-- To build: the .NET 8 SDK
+**Contents:** [Install](#install) · [Make your first loop](#make-your-first-loop) · [Using Flipbox](#using-flipbox) ·
+[Exported files](#exported-files) · [Troubleshooting](#troubleshooting) · [Build from source](#build-from-source) ·
+[License](#license)
 
-## Build and test
+## Install
+
+1. Download `Flipbox-<version>-win-x64.zip` from the
+   [latest release](https://github.com/prod-slixk/flipbox/releases/latest).
+2. Extract the whole zip into a folder. `Flipbox.exe` needs the files next to it.
+3. Run `Flipbox.exe`. There is no installer, and you don't need to install .NET.
+
+The app isn't code-signed, so Windows may show "Windows protected your PC" the first time. Choose **More info**, then
+**Run anyway**.
+
+To uninstall, delete the folder and `%AppData%\Flipbox`, where the settings are kept.
+
+## Make your first loop
+
+1. Drop a song on the window, or click **Open…**. Flipbox reads MP3, WAV, FLAC, M4A and AAC.
+2. Look at the header, for example `109.5 BPM · 3/4 · D minor (likely)`. If it ends with `check the grid`, Flipbox
+   isn't sure about the tempo or bars; see [Fix the grid](#fix-the-grid).
+3. Under **Suggested loops**, press **▶** on one. It plays on repeat with a metronome click. If the click sits on the
+   beat, the grid is right.
+4. Click **Save loop**.
+5. Drag the tile that appears onto FL Studio's playlist or channel rack.
+6. Set FL's tempo to the BPM in the file name. The loop now lines up with FL's grid.
+
+## Using Flipbox
+
+### Pick a section
+
+**Suggested loops** lists 4- and 8-bar sections of the song under three labels:
+
+- **dark/calm**: quiet, with few hits and little brightness
+- **full/loud**: the loudest parts
+- **sparse**: few, distinct hits, which makes it good for chopping
+
+The stars rate how smoothly the end of the section leads back into its start. `weak seam` means you'll probably hear the
+loop restart.
+
+To choose your own section, drag on the waveform. The selection snaps to whole bars, and grows if needed so the loop is
+a whole number of bars in FL. A single click selects one bar.
+
+Amber shading marks parts that don't follow the song's main tempo, such as a free-time intro. Flipbox never suggests
+loops from them. If you select one yourself, it works out the tempo and bars again for just that section. You can do the
+same anywhere with **re-detect for selection**.
+
+### Choose the tempo
+
+**Clean trap tempos** are the tempos the song's bars already fit. Click one to use it. The highlighted one is what the
+loop will be cut at, and greyed ones fall outside your trap range (120 to 170 BPM unless you change it under
+**edit grid**).
+
+| Song | Clean tempos | What happens |
+| --- | --- | --- |
+| 140 BPM, 4/4 | **140**, 70 | Used as it is |
+| 85 BPM, 4/4 | **170**, 85 | Each song bar becomes 2 FL bars |
+| 109.5 BPM, 3/4 | **146**, 73 | Each 3/4 bar becomes one 4/4 bar |
+| 95 BPM, 4/4 | 190, 95 | Neither is in the trap range, so **Stretch to** is pre-filled with 170 |
+
+For any other tempo, type it in **Stretch to**, press Enter and switch from **Clean** to **Stretched**. The pitch stays
+the same. A warning shows how far you're stretching once it passes 8% either way, where the sound starts to change
+noticeably.
+
+**Pitch** moves the loop up or down by as much as 12 semitones without changing its tempo, in either mode.
+
+### Preview
+
+**▶ Play** loops the selection exactly as it will be saved, and keeps up when you change the tempo, pitch or
+selection. **click** turns the metronome on or off. It ticks at the tempo you'll set in FL, so it's the quickest way to
+hear whether the grid is right.
+
+### Fix the grid
+
+Every cut depends on the grid, so correct it before saving if the click is off. Open **edit grid**:
+
+| Problem | Fix |
+| --- | --- |
+| Tempo is half or double what it should be | **×2** or **÷2** |
+| Tempo is slightly off | Type the BPM and press Enter |
+| Bars have the wrong number of beats | **3/4 ↔ 4/4** |
+| Click lands between the beats | **−½ beat** or **+½ beat** |
+| Click is a little early or late | **±1 ms** and **±10 ms** |
+| Bar 1 is on the wrong beat | Alt+click a downbeat on the waveform |
+
+Songs with a strong off-beat, such as open hats on every "and", are the likeliest to land half a beat off.
+
+### Save and drag into FL Studio
+
+**Save loop** saves the selection as one WAV. **Save chops** slices the same loop into numbered one-shots:
+
+- **beats**: one file per beat of the song, so a 3/4 song gives three per bar
+- **bars**: one file per bar of the song
+- **hits**: one file per detected hit
+
+Each save adds a tile you can drag into FL Studio, or anywhere else that accepts files. A chop tile drags the whole set.
+
+## Exported files
+
+Files go to `Documents\Flipbox\<song>\`. **Change…** picks another folder, and Flipbox remembers it.
 
 ```
+Documents\Flipbox\Song\
+    Song - dark-calm 8 bars 146bpm Dmin from 1m19s [clean].wav
+    Song - custom 4 bars 150bpm Fmin from 0m42s [stretched +3st].wav
+    Song - dark-calm chops (beat) from 1m19s\
+        01.wav
+        02.wav
+        …
+```
+
+The name gives the length in FL bars, the tempo to set in FL, the key (after any pitch shift, and left out when it's
+unclear) and where the section starts in the song. Saving the same section again with the same settings replaces the
+earlier file.
+
+- **Format:** 24-bit stereo WAV at the song's own sample rate.
+- **Length:** a whole number of 4/4 bars at the tempo in the name, to the nearest sample.
+- **Clean loops** with no pitch shift are only cut, never stretched or resampled.
+- **Seam and level:** the first 15 ms of every loop are crossfaded so it repeats without a click. The level is lowered if
+  the loop would peak above −1 dBFS, and never raised.
+- **Whole-number tempos:** a clean tempo within 0.05 BPM of a whole number is rounded to it, so you can type 146 into FL
+  instead of 145.99. At 146 BPM that shifts the cut by less than 5 ms over 8 bars.
+- **Chops** get short fades to prevent clicks, and the whole set shares one level change, so quiet hits stay quieter
+  than loud ones.
+
+## What it doesn't do
+
+- It only knows 3/4 and 4/4, and uses one main tempo per song. Sections with their own tempo need selecting by hand.
+- It can't separate vocals, drums or other stems.
+- It isn't a VST or FL Studio plugin. It runs in its own window beside FL.
+
+## Troubleshooting
+
+**"Couldn't read … as audio"**: the file is damaged, copy-protected or in a format Windows can't decode. Flipbox uses
+Windows' own decoders for everything except WAV. On the "N" editions of Windows, install Microsoft's Media Feature Pack
+first.
+
+**"SoundTouch.Net.dll … is missing or can't be loaded"**: stretching and pitch shifting need that file next to
+`Flipbox.exe`. Extract the whole zip again.
+
+**"No whole FL bar … fits before the end of the song"**: start the selection earlier.
+
+**The loop drifts against FL's grid**: check that FL's tempo is exactly the BPM in the file name. If it is, the detected
+tempo was off: turn on **click**, [fix the grid](#fix-the-grid) and save again.
+
+**The tempo shows 120 BPM and the whole song is shaded**: Flipbox found no beat, which happens with silence and with
+clips under 4 seconds. Set the tempo yourself under **edit grid**.
+
+For anything else, [open an issue](https://github.com/prod-slixk/flipbox/issues) with the message you saw and the file
+type you opened.
+
+## Build from source
+
+You need Windows and the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0).
+
+```
+git clone https://github.com/prod-slixk/flipbox.git
+cd flipbox
 dotnet build Flipbox.sln
+dotnet run --project src/Flipbox.App
+```
+
+| Folder | Contents |
+| --- | --- |
+| `src/Flipbox.Core` | Decoding, analysis, rendering and export, with no UI |
+| `src/Flipbox.App` | The WPF app: window, waveform, preview player, settings |
+| `tests` | xUnit tests for both |
+| `docs/superpowers` | The original design and implementation plan |
+| `docs/prototype` | The JavaScript prototype the analysis was ported from |
+
+### Test
+
+```
 dotnet test Flipbox.sln
 ```
 
-The reference-song tests use a real song, which is not part of the repository. They are skipped unless the
-environment variable `FLIPBOX_REF_SIR_ALONNE` holds the path to that MP3 ("Sir Alonne", from the Dark Souls II:
-Scholar of the First Sin soundtrack):
+Most tests generate their own audio. Three use a real song that isn't in the repository, and are skipped unless
+`FLIPBOX_REF_SIR_ALONNE` holds the path to that MP3 ("Sir Alonne", from the Dark Souls II: Scholar of the First Sin
+soundtrack):
 
 ```
 set FLIPBOX_REF_SIR_ALONNE=C:\path\to\Sir Alonne (Title).mp3
 dotnet test Flipbox.sln
 ```
 
-## Publish
+### Publish
 
 ```
 dotnet publish src/Flipbox.App -c Release -o publish
 ```
 
-`publish\` then holds a self-contained `Flipbox.exe` (no .NET install needed), `SoundTouch.Net.dll` (kept as its own
-file so it can be replaced, as its LGPL license allows), the native WPF libraries, `LICENSE` and
-`THIRD-PARTY-NOTICES.md`. Copy the whole folder.
+`publish\` then holds everything a release zip contains: a self-contained `Flipbox.exe`, `SoundTouch.Net.dll`, the
+native WPF libraries, `LICENSE` and `THIRD-PARTY-NOTICES.md`. SoundTouch.Net stays a separate file so that you can
+replace it, as its LGPL license allows.
+
+### Release
+
+1. Set `<Version>` in `src/Flipbox.App/Flipbox.App.csproj`.
+2. Write the release notes in `docs/releases/v<version>.md`.
+3. Merge to `main`, then push a tag named `v<version>`.
+
+GitHub Actions tests, packages and publishes the release from that tag. If the .NET SDK version in
+`.github/workflows/build.yml` changes, update the runtime version in `THIRD-PARTY-NOTICES.md` to match.
 
 ## License
 
-Flipbox is licensed under the MIT License (see `LICENSE`). It uses NAudio and CommunityToolkit.Mvvm (MIT) and
-SoundTouch.Net (LGPL-2.1); see `THIRD-PARTY-NOTICES.md`.
+Flipbox is under the [MIT License](LICENSE). It uses NAudio and CommunityToolkit.Mvvm (MIT) and SoundTouch.Net
+(LGPL-2.1); their licenses are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+Flipbox is an independent project. It is not affiliated with, endorsed by or sponsored by Image-Line, the maker of FL
+Studio. FL Studio is a trademark of Image-Line.
