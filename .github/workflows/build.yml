@@ -13,9 +13,9 @@ permissions:
   contents: read
 
 env:
-  # The SDK decides which .NET runtime goes into Flipbox.exe: 8.0.428 bundles 8.0.34, the version
+  # The SDK decides which .NET runtime goes into Flipbox.exe: 10.0.405 bundles 10.0.16, the version
   # THIRD-PARTY-NOTICES.md states. Change the two together.
-  DOTNET_SDK: 8.0.428
+  DOTNET_SDK: 10.0.405
 
 jobs:
   build:
