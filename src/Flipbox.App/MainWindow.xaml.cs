@@ -44,15 +44,28 @@ public partial class MainWindow : Window
         IsNarrow = ActualWidth < NarrowWidth;
     }
 
-    /// <summary>While the preview is on, the ring around the record follows the loop, once per frame.</summary>
+    /// <summary>The record turns while a loop plays. Off when Windows' "Animation effects" setting is off.</summary>
+    public bool RecordTurns { get; set; } = SystemParameters.ClientAreaAnimation;
+
+    /// <summary>When the last frame was drawn; null before the first one since the preview was turned on.</summary>
+    private TimeSpan? _lastFrame;
+
+    /// <summary>While the preview is on, the record and the ring around it follow the loop, once per frame.</summary>
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName != nameof(MainViewModel.IsPreviewOn)) return;
         CompositionTarget.Rendering -= OnFrame;
+        _lastFrame = null;
         if (_vm.IsPreviewOn) CompositionTarget.Rendering += OnFrame;
     }
 
-    private void OnFrame(object? sender, EventArgs e) => PlayingRecord.Progress = _vm.LoopProgress;
+    private void OnFrame(object? sender, EventArgs e)
+    {
+        var now = ((RenderingEventArgs)e).RenderingTime;
+        PlayingRecord.Progress = _vm.LoopProgress;
+        if (RecordTurns && _vm.IsLoopPlaying && _lastFrame is { } last) PlayingRecord.Turn(now - last);
+        _lastFrame = now;
+    }
 
     protected override void OnSourceInitialized(EventArgs e)
     {

@@ -320,7 +320,7 @@
                                 <Button Command="{Binding PlayPreviewCommand}" AutomationProperties.Name="Play"
                                         Style="{StaticResource ShownWhilePreviewOff}"
                                         ToolTip="Loop the selection (it keeps up with your changes while it plays)">
-                                    <controls:RecordView Glyph="Play" />
+                                    <controls:RecordView x:Name="StoppedRecord" Glyph="Play" Angle="{Binding Angle, ElementName=PlayingRecord}" />
                                 </Button>
                                 <Button Command="{Binding StopPreviewCommand}" AutomationProperties.Name="Stop" ToolTip="Stop"
                                         Style="{StaticResource RecordButton}"

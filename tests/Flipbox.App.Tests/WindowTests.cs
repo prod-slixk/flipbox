@@ -141,6 +141,41 @@ public sealed class WindowTests : IClassFixture<WindowTests.Ui>, IDisposable
         window.Close();
     });
 
+    /// <summary>Lets the window draw for a moment: frames only come while messages are handled.</summary>
+    private static void Draw(Window window, double seconds = 0.3)
+    {
+        var frame = new DispatcherFrame();
+        var timer = new DispatcherTimer(TimeSpan.FromSeconds(seconds), DispatcherPriority.Background, (_, _) => frame.Continue = false, window.Dispatcher);
+        timer.Start();
+        Dispatcher.PushFrame(frame);
+        timer.Stop();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)] // Windows' "Animation effects" setting is off
+    public void Record_TurnsWhileTheLoopPlays_AndStaysWhereItStopped(bool animations) => _ui.Run(() =>
+    {
+        var (window, vm) = Open(TestSignals.ClickTrack(109.5, 3, 0.37, 60));
+        window.RecordTurns = animations;
+        var playing = (RecordView)window.FindName("PlayingRecord");
+        var stopped = (RecordView)window.FindName("StoppedRecord");
+        Draw(window);
+        Assert.Equal(0, playing.Angle);
+
+        vm.PlayPreviewCommand.Execute(null);
+        Draw(window);
+        Assert.Equal(animations, playing.Angle > 0);
+        Assert.Equal(0.5, playing.Progress); // the ring follows the loop either way
+
+        vm.StopPreviewCommand.Execute(null);
+        double angle = playing.Angle;
+        Draw(window);
+        Assert.Equal(angle, playing.Angle);
+        Assert.Equal(angle, stopped.Angle);
+        window.Close();
+    });
+
     [Theory]
     [InlineData(1120, 830, false)]
     [InlineData(720, 560, true)]

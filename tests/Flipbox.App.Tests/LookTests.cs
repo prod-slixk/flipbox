@@ -2,6 +2,8 @@ using System.Collections;
 using System.Resources;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Flipbox.App.Controls;
 using Flipbox.App.Services;
 using Flipbox.App.ViewModels;
@@ -104,6 +106,37 @@ public sealed class LookTests
         thread.Join();
         if (error is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw();
     }
+
+    [Fact]
+    public void Record_TurnsAsFastAsARealOne_AndGoesRoundAndRound() => OnUiThread(() =>
+    {
+        var record = new RecordView();
+        record.Turn(TimeSpan.FromSeconds(0.9)); // 33 1/3 turns a minute: half a turn
+        Assert.Equal(180, record.Angle, 6);
+        record.Turn(TimeSpan.FromSeconds(1.8 * 10 + 0.45));
+        Assert.Equal(270, record.Angle, 6);
+    });
+
+    /// <summary>The record's pixels when it has turned by <paramref name="angle"/>.</summary>
+    private static byte[] Picture(double angle)
+    {
+        var record = new RecordView { Angle = angle };
+        record.Measure(new Size(222, 222));
+        record.Arrange(new Rect(0, 0, 222, 222));
+        var bitmap = new RenderTargetBitmap(222, 222, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(record);
+        var pixels = new byte[222 * 222 * 4];
+        bitmap.CopyPixels(pixels, 222 * 4, 0);
+        return pixels;
+    }
+
+    [Fact]
+    public void Record_LooksDifferentWhenItHasTurned() => OnUiThread(() =>
+    {
+        var still = Picture(0);
+        Assert.Equal(still, Picture(0));
+        Assert.NotEqual(still, Picture(90));
+    });
 
     private static (PagePanel Page, Border Lists) Page(double viewport)
     {
