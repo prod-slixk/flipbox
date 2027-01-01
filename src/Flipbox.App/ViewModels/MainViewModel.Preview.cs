@@ -64,6 +64,13 @@ public partial class MainViewModel
 
     private bool CanPreview() => Selection is not null;
 
+    /// <summary>Stops the preview if it is on, else starts it (if there is a selection to play).</summary>
+    public void TogglePreview()
+    {
+        if (IsPreviewOn) StopPreview();
+        else PlayPreview();
+    }
+
     /// <summary>With a selection that can't be cut before the end of the song, says why in
     /// <see cref="ErrorMessage"/> and returns true.</summary>
     private bool ShowNoFit()

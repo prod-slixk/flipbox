@@ -81,6 +81,119 @@ public sealed class LookTests
         Assert.All(bars, b => Assert.True(b > 0));
     }
 
+    [Fact]
+    public void Bars_OfPartOfTheSong_KeepTheSongsScale()
+    {
+        var peaks = WaveformPeaks.Compute(QuietThenLoud()); // 5 s: quiet to 2.5 s, then eight times as loud
+        Assert.All(WaveformBars.Compute(peaks, 8, 0.5, 2), b => Assert.Equal(0.125, b, 2));
+        Assert.All(WaveformBars.Compute(peaks, 8, 3, 4.5), b => Assert.Equal(1, b, 2));
+        Assert.Equal(WaveformBars.Compute(peaks, 10), WaveformBars.Compute(peaks, 10, 0, 5));
+    }
+
+    /// <summary>A waveform of a 100 s song, 1000 pixels wide.</summary>
+    private static WaveformView Waveform()
+    {
+        var view = new WaveformView { Peaks = WaveformPeaks.Compute(new AudioClip(new[] { new float[100_000] }, 1000)) };
+        view.Measure(new Size(1000, 132));
+        view.Arrange(new Rect(0, 0, 1000, 132));
+        return view;
+    }
+
+    private static void Shows(WaveformView view, double from, double to)
+    {
+        Assert.Equal(from, view.VisibleStartSec, 6);
+        Assert.Equal(to, view.VisibleEndSec, 6);
+    }
+
+    [Fact]
+    public void Zoom_KeepsTheSpotUnderTheMouse() => OnUiThread(() =>
+    {
+        var view = Waveform();
+        Shows(view, 0, 100);
+        view.ZoomAt(300, 3);
+        double span = view.VisibleEndSec - view.VisibleStartSec;
+        Assert.InRange(span, 30, 70);
+        Assert.Equal(30, view.VisibleStartSec + 0.3 * span, 6); // 30 s is still at pixel 300
+        view.ZoomAt(300, -3);
+        Shows(view, 0, 100);
+    });
+
+    [Fact]
+    public void Zoom_StopsAtTheWholeSong_AndAtTwoSeconds() => OnUiThread(() =>
+    {
+        var view = Waveform();
+        view.ZoomAt(500, -5);
+        Shows(view, 0, 100);
+        view.ZoomAt(500, 100);
+        Shows(view, 49, 51);
+        view.ZoomAt(0, -100);
+        Shows(view, 0, 100);
+    });
+
+    [Fact]
+    public void Zoom_NearTheEnd_NeverShowsPastTheSong() => OnUiThread(() =>
+    {
+        var view = Waveform();
+        view.ZoomAt(1000, 5);
+        Assert.Equal(100, view.VisibleEndSec, 6);
+        view.ZoomAt(0, -2);
+        Assert.True(view.VisibleEndSec <= 100 + 1e-9);
+        Assert.True(view.VisibleStartSec >= 0);
+    });
+
+    [Fact]
+    public void Zoom_OfASongUnderTwoSeconds_DoesNothing() => OnUiThread(() =>
+    {
+        var view = Waveform();
+        view.Peaks = WaveformPeaks.Compute(new AudioClip(new[] { new float[1500] }, 1000));
+        view.ZoomAt(500, 5);
+        Shows(view, 0, 1.5);
+    });
+
+    [Fact]
+    public void Zoomed_ALoopPickedFromTheListComesIntoView() => OnUiThread(() =>
+    {
+        var view = Waveform();
+        view.ZoomAt(0, 8);
+        double span = view.VisibleEndSec;
+        Assert.InRange(span, 10, 20);
+        view.Selection = new Selection(new BeatGrid(120, 4, 0), 31, 4, LoopLabel.FullLoud, false); // 60-68 s
+        Assert.True(view.VisibleStartSec <= 60 && view.VisibleEndSec >= 68);
+        Assert.Equal(span, view.VisibleEndSec - view.VisibleStartSec, 6);
+
+        double before = view.VisibleStartSec;
+        view.Selection = new Selection(new BeatGrid(120, 4, 0), 32, 2, LoopLabel.Custom, false); // in view: stay put
+        Assert.Equal(before, view.VisibleStartSec);
+
+        view.Selection = new Selection(new BeatGrid(120, 4, 0), 1, 40, LoopLabel.Custom, false); // 0-80 s: longer than the view
+        Assert.True(view.VisibleStartSec <= 0 && view.VisibleEndSec >= 80);
+    });
+
+    [Fact]
+    public void Zoomed_EditingTheGridDoesNotJumpBackToTheLoop() => OnUiThread(() =>
+    {
+        var view = Waveform();
+        var grid = new BeatGrid(120, 4, 0.5);
+        view.Selection = new Selection(grid, 31, 4, LoopLabel.FullLoud, false);
+        view.ZoomAt(0, 8); // lining up the first bars
+        double end = view.VisibleEndSec;
+        view.Selection = new Selection(grid.Nudged(10), 31, 4, LoopLabel.FullLoud, false);
+        Shows(view, 0, end);
+        view.Selection = new Selection(grid.Nudged(1000), 31, 4, LoopLabel.FullLoud, false); // half a bar
+        Shows(view, 0, end);
+        view.Selection = new Selection(grid.Nudged(1000), 32, 4, LoopLabel.FullLoud, false); // another loop
+        Assert.True(view.VisibleStartSec > 0);
+    });
+
+    [Fact]
+    public void ANewSong_ShowsAllOfIt() => OnUiThread(() =>
+    {
+        var view = Waveform();
+        view.ZoomAt(500, 8);
+        view.Peaks = WaveformPeaks.Compute(new AudioClip(new[] { new float[50_000] }, 1000));
+        Shows(view, 0, 50);
+    });
+
     [Theory]
     [InlineData(0, 0)]
     [InlineData(1000, 0.25)]   // 1000 frames of 4 bytes into a 4000-frame loop

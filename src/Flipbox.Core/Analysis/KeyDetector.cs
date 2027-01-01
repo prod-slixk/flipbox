@@ -8,6 +8,12 @@ public readonly record struct KeyResult(int Tonic, bool Minor, double Confidence
     public string ShortName => $"{Names[Tonic]}{(Minor ? "min" : "maj")}";
 
     public KeyResult Transposed(int semitones) => this with { Tonic = (((Tonic + semitones) % 12) + 12) % 12 };
+
+    /// <summary>The smallest move, -6 to +5 semitones, that gives this key the notes of <paramref name="target"/>. A major
+    /// key and its relative minor (C major and A minor) have the same notes, so no move is needed between them.</summary>
+    public int SemitonesTo(KeyResult target) => (target.RelativeMinor - RelativeMinor + 18) % 12 - 6;
+
+    private int RelativeMinor => Minor ? Tonic : (Tonic + 9) % 12;
 }
 
 /// <summary>Krumhansl-Kessler key finding by Pearson correlation against the 24 rotated profiles.</summary>

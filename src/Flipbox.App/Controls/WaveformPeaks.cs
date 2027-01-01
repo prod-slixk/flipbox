@@ -8,7 +8,8 @@ namespace Flipbox.App.Controls;
 /// </summary>
 public sealed class WaveformPeaks
 {
-    public const int DefaultColumns = 4096;
+    /// <summary>About 3 ms each in a 3-minute song: fine enough for the waveform at its closest zoom.</summary>
+    public const int DefaultColumns = 65536;
 
     private WaveformPeaks(float[] min, float[] max, float[] rms, float peak, double durationSec)
     {
@@ -70,18 +71,35 @@ public static class WaveformBars
     public static double[] Compute(WaveformPeaks peaks, int count)
     {
         ArgumentNullException.ThrowIfNull(peaks);
-        var bars = new double[Math.Max(0, count)];
-        int cols = peaks.Columns;
-        for (int b = 0; b < bars.Length; b++)
+        return Compute(peaks, count, 0, peaks.DurationSec);
+    }
+
+    /// <summary>The same for just the part from <paramref name="startSec"/> to <paramref name="endSec"/>, on the song's
+    /// scale: 1 is the loudest slice of the whole song as long as one of these bars, so a calm part looks calm.</summary>
+    public static double[] Compute(WaveformPeaks peaks, int count, double startSec, double endSec)
+    {
+        ArgumentNullException.ThrowIfNull(peaks);
+        if (count <= 0 || !(peaks.DurationSec > 0) || !(endSec > startSec)) return new double[Math.Max(0, count)];
+        var bars = Loudness(peaks, count, startSec, endSec);
+        int inSong = Math.Max(1, (int)Math.Round(peaks.DurationSec / (endSec - startSec) * count));
+        double loudest = Math.Max(bars.Max(), inSong == count ? 0 : Loudness(peaks, inSong, 0, peaks.DurationSec).Max());
+        if (loudest > 0)
+            for (int b = 0; b < bars.Length; b++) bars[b] /= loudest;
+        return bars;
+    }
+
+    private static double[] Loudness(WaveformPeaks peaks, int count, double startSec, double endSec)
+    {
+        var bars = new double[count];
+        double first = startSec / peaks.DurationSec * peaks.Columns, step = (endSec - startSec) / peaks.DurationSec * peaks.Columns / count;
+        for (int b = 0; b < count; b++)
         {
-            int from = (int)((long)b * cols / bars.Length), to = Math.Max(from + 1, (int)((long)(b + 1) * cols / bars.Length));
+            int from = Math.Clamp((int)(first + b * step), 0, peaks.Columns - 1);
+            int to = Math.Clamp((int)(first + (b + 1) * step), from + 1, peaks.Columns);
             double sum = 0;
             for (int c = from; c < to; c++) sum += (double)peaks.Rms[c] * peaks.Rms[c];
             bars[b] = Math.Sqrt(sum / (to - from));
         }
-        double loudest = bars.DefaultIfEmpty(0).Max();
-        if (loudest > 0)
-            for (int b = 0; b < bars.Length; b++) bars[b] /= loudest;
         return bars;
     }
 }
