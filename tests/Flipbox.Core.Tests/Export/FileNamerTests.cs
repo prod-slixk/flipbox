@@ -67,11 +67,20 @@ public class FileNamerTests
 
     [Fact] public void ChopNames()
     {
-        Assert.Equal(Song + " - sparse chops (transient) from 1m17s",
+        Assert.Equal(Song + " - sparse chops (hits) from 1m17s",
             FileNamer.ChopFolderName(Song, LoopLabel.Sparse, ChopMode.Transient, 77.2));
         Assert.NotEqual(FileNamer.ChopFolderName(Song, LoopLabel.Sparse, ChopMode.Beat, 41.1),
             FileNamer.ChopFolderName(Song, LoopLabel.Sparse, ChopMode.Beat, 115.07));
         Assert.Equal("01.wav", FileNamer.ChopFileName(1, 12));
         Assert.Equal("007.wav", FileNamer.ChopFileName(7, 120));
     }
+
+    /// <summary>A chop saved by itself goes beside the loops. Its name has everything that changes its sound, so the same
+    /// chop at another pitch or tempo never replaces one already used in a project.</summary>
+    [Theory]
+    [InlineData(ChopMode.Transient, 12, 52, false, 0, "hit 12 of 52 146bpm from 1m17s [clean].wav")]
+    [InlineData(ChopMode.Beat, 3, 32, false, 2, "beat 3 of 32 146bpm from 1m17s [clean +2st].wav")]
+    [InlineData(ChopMode.Bar, 1, 8, true, -1, "bar 1 of 8 146bpm from 1m17s [stretched -1st].wav")]
+    public void SingleChopNames(ChopMode mode, int number, int count, bool stretched, int pitch, string expected) => Assert.Equal(
+        Song + " - dark-calm " + expected, FileNamer.SingleChopFileName(Song, LoopLabel.DarkCalm, mode, number, count, 145.996, stretched, pitch, 77.2));
 }

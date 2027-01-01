@@ -57,6 +57,7 @@ public partial class MainViewModel
     private void PlayPreview()
     {
         if (Selection is null || ShowNoFit()) return;
+        StopPad();
         IsPreviewOn = true;
         _previewJob = null; // render afresh even if this loop was playing
         RestartPreview();
@@ -112,6 +113,7 @@ public partial class MainViewModel
         if (_disposed) return;
         _disposed = true;
         StopPreview();
+        ClosePads();
         if (_player is { } player)
         {
             player.Failed -= OnPlayerFailed;
@@ -132,6 +134,25 @@ public partial class MainViewModel
     }
 
     private static RenderedLoop Render(AudioClip clip, LoopRequest request) => LoopRenderer.Render(clip, request, Processor);
+
+    /// <summary>The loop last asked for. The preview, the pads and a save all need the same one, and a stretched loop takes
+    /// most of a second, so whoever comes first makes it and the others wait for it.</summary>
+    private (AudioClip Clip, LoopRequest Request, Lazy<RenderedLoop> Loop)? _latestLoop;
+
+    /// <summary>Get its <c>Value</c> in the background. Call on the UI thread.</summary>
+    private Lazy<RenderedLoop> LoopFor(AudioClip clip, LoopRequest request)
+    {
+        if (_latestLoop is { } latest && ReferenceEquals(latest.Clip, clip) && latest.Request == request) return latest.Loop;
+        var loop = new Lazy<RenderedLoop>(() => Render(clip, request));
+        _latestLoop = (clip, request, loop);
+        return loop;
+    }
+
+    /// <summary>After a failure, so the next try starts over instead of failing the same way.</summary>
+    private void ForgetLoop(Lazy<RenderedLoop> loop)
+    {
+        if (_latestLoop is { } latest && ReferenceEquals(latest.Loop, loop)) _latestLoop = null;
+    }
 
     /// <summary>
     /// Why a render (or save) failed, for the error banner. SoundTouch.Net.dll is loaded only when a loop is first
@@ -206,15 +227,16 @@ public partial class MainViewModel
                 // only opening and starting the device happen on the UI thread.
                 PreviewMix? mix = null;
                 Exception? error = null;
+                var loop = LoopFor(job.Clip, job.Request);
                 try
                 {
-                    await _runInBackground(() =>
-                        mix = PreviewMix.Build(Render(job.Clip, job.Request), job.Request.TargetBpm, job.Click));
+                    await _runInBackground(() => mix = PreviewMix.Build(loop.Value, job.Request.TargetBpm, job.Click));
                 }
                 catch (Exception e) { error = e; }
                 if (job != _previewJob) continue; // changed while rendering: render the latest state
                 if (error is not null)
                 {
+                    ForgetLoop(loop);
                     ErrorMessage = $"Couldn't preview this loop: {RenderErrorText(error)}";
                     StopPreview();
                     break;

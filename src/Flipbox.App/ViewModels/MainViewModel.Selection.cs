@@ -75,6 +75,10 @@ public partial class MainViewModel
     [ObservableProperty]
     private string _selectionText = "";
 
+    /// <summary>The same in short, with the tempo to expect: "8 bars · 1:17–1:30 · plays at 146 in your DAW".</summary>
+    [ObservableProperty]
+    private string _selectionLine = "";
+
     public bool UseClean
     {
         get => !UseStretch;
@@ -292,7 +296,9 @@ public partial class MainViewModel
                 : "Fits the song's bars exactly, but is outside your trap tempo range"))
             .ToList();
         SelectionText = DescribeSelection();
+        SelectionLine = DescribeForDaw();
         RestartPreview();
+        RestartPads();
     }
 
     /// <summary>The clean tempo the loop is cut at: <see cref="ChosenClean"/>, or when stretching, the clean tempo
@@ -352,6 +358,25 @@ public partial class MainViewModel
             text += $" · local grid {sel.Grid.Bpm.ToString("0.#", CultureInfo.InvariantCulture)} BPM {sel.Grid.BeatsPerBar}/4";
         if (_noFitText.Length > 0)
             text += " · too close to the end of the song for a whole FL bar";
+        return text;
+    }
+
+    private string DescribeForDaw()
+    {
+        if (Selection is not { } sel) return DescribeSelection();
+        static string Bars(double n) => n == 1 ? "1 bar" : $"{FormatNumber(n)} bars";
+        var text = $"{Bars(sel.SongBars)} · {FormatTime(sel.StartSec)}–{FormatTime(sel.EndSec)}";
+        if (CutCleanBpm(sel.Grid) is double clean)
+        {
+            double flBars = CleanTempoCalculator.FlBars(sel.Grid, sel.SongBars, clean);
+            // A 3/4 bar or a halved tempo can come out as another number of bars in the DAW.
+            var asBars = Math.Abs(flBars - sel.SongBars) < 0.01 ? "" : $"as {Bars(Math.Round(flBars, 2))} ";
+            text += UseStretch
+                ? $" · stretched to play {asBars}at {FormatNumber(StretchTarget)} in your DAW"
+                : $" · plays {asBars}at {CleanTempoCalculator.FormatBpm(clean)} in your DAW";
+        }
+        if (sel.LocalGrid) text += " · tempo found for these bars alone";
+        if (_noFitText.Length > 0) text += " · too close to the end of the song";
         return text;
     }
 

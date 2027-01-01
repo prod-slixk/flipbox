@@ -17,6 +17,23 @@ public static class WavWriter
     /// </summary>
     public static void Write24(string path, AudioClip clip) => WriteReplacing(path, TempSibling(path), s => Write24(s, clip));
 
+    /// <summary>Whether the file at <paramref name="path"/> is exactly what <see cref="Write24(string, AudioClip)"/> would
+    /// write for <paramref name="clip"/>. False if it can't be read.</summary>
+    internal static bool IsSaved(string path, AudioClip clip)
+    {
+        try
+        {
+            using var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            if (f.Length != 44 + (long)clip.Length * clip.ChannelCount * 3) return false;
+            using var wanted = new MemoryStream((int)f.Length);
+            Write24(wanted, clip);
+            var saved = new byte[f.Length];
+            f.ReadExactly(saved);
+            return saved.AsSpan().SequenceEqual(wanted.GetBuffer().AsSpan(0, (int)wanted.Length));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+
     /// <summary>A new temporary file path in the folder of <paramref name="path"/>, shorter than any real name.</summary>
     internal static string TempSibling(string path) =>
         Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, TempPrefix + Guid.NewGuid().ToString("N") + ".tmp");

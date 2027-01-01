@@ -34,16 +34,24 @@ public static class FileNamer
         int pitch, double startSec)
     {
         var keyToken = key is { Clear: true } k ? k.ShortName + " " : "";
-        var tag = stretched ? "stretched" : "clean";
-        if (pitch != 0) tag += $" {(pitch > 0 ? "+" : "-")}{Math.Abs(pitch).ToString(CultureInfo.InvariantCulture)}st";
         return $"{Sanitize(song)} - {LabelText(label)} {flBars} bars {CleanTempoCalculator.FormatBpm(bpm)}bpm {keyToken}"
-               + $"{FromToken(startSec)} [{tag}].wav";
+               + $"{FromToken(startSec)} {Tag(stretched, pitch)}.wav";
     }
 
-    /// <summary><c>&lt;song&gt; - &lt;label&gt; chops (&lt;mode&gt;) from &lt;m&gt;m&lt;ss&gt;s</c>; see
+    /// <summary>"[clean]", "[stretched -3st]".</summary>
+    private static string Tag(bool stretched, int pitch)
+    {
+        var shift = pitch == 0 ? "" : string.Create(CultureInfo.InvariantCulture, $" {(pitch > 0 ? "+" : "-")}{Math.Abs(pitch)}st");
+        return $"[{(stretched ? "stretched" : "clean")}{shift}]";
+    }
+
+    /// <summary>"beat", "bar" or "hit".</summary>
+    private static string ChopWord(ChopMode mode) => mode switch { ChopMode.Beat => "beat", ChopMode.Bar => "bar", _ => "hit" };
+
+    /// <summary><c>&lt;song&gt; - &lt;label&gt; chops (beat|bar|hits) from &lt;m&gt;m&lt;ss&gt;s</c>; see
     /// <see cref="LoopFileName"/> for <paramref name="startSec"/>.</summary>
     public static string ChopFolderName(string song, LoopLabel label, ChopMode mode, double startSec) =>
-        $"{Sanitize(song)} - {LabelText(label)} chops ({mode.ToString().ToLowerInvariant()}) {FromToken(startSec)}";
+        $"{Sanitize(song)} - {LabelText(label)} chops ({(mode == ChopMode.Transient ? "hits" : ChopWord(mode))}) {FromToken(startSec)}";
 
     /// <summary>"from 1m17s": the section's start in the song, in minutes and whole seconds (rounded, as the
     /// suggestion list shows times), seconds always two digits.</summary>
@@ -52,6 +60,14 @@ public static class FileNamer
         int s = (int)Math.Round(Math.Max(0, startSec));
         return string.Create(CultureInfo.InvariantCulture, $"from {s / 60}m{s % 60:00}s");
     }
+
+    /// <summary>One chop saved by itself, beside the loops: <c>&lt;song&gt; - &lt;label&gt; hit &lt;n&gt; of &lt;count&gt;
+    /// &lt;BPM&gt;bpm from &lt;m&gt;m&lt;ss&gt;s [clean|stretched].wav</c>. Everything that changes its sound is in the
+    /// name, so the same chop at another tempo or pitch gets a file of its own.</summary>
+    public static string SingleChopFileName(string song, LoopLabel label, ChopMode mode, int number, int count, double bpm,
+        bool stretched, int pitch, double startSec) =>
+        string.Create(CultureInfo.InvariantCulture, $"{Sanitize(song)} - {LabelText(label)} {ChopWord(mode)} {number} of {count} ")
+        + $"{CleanTempoCalculator.FormatBpm(bpm)}bpm {FromToken(startSec)} {Tag(stretched, pitch)}.wav";
 
     public static string ChopFileName(int index, int count)
     {
