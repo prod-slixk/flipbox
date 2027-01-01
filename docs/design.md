@@ -34,8 +34,10 @@ What matters to them:
 9. **Export chops** as numbered WAVs in their own folder. Three cut modes:
    - every beat
    - every bar
-   - at transients (each detected hit)
-10. **Drag straight from the app into FL.** Dragging a loop or chop file out of the app drops it into FL's playlist/channel rack, just as dragging from File Explorer does.
+   - at hits (each detected transient)
+
+   Since 1.1 the picked loop's chops are also on 16 pads: play them with the mouse or the keys 1 2 3 4, Q W E R, A S D F and Z X C V, and leave out the ones you don't want before saving.
+10. **Drag straight from the app into FL.** Dragging a loop or chop file out of the app drops it into FL's playlist/channel rack, just as dragging from File Explorer does. Since 1.1 a suggested loop or a pad can be dragged without saving it first: the app saves the WAV on the way, and uses an identical file that is already there. The window says "DAW" and not "FL", because other programs take the files too.
 11. **Every export is FL-ready:**
     - a whole number of 4/4 bars at the target tempo
     - seamless loop point (15 ms equal-power crossfade using the audio just after the loop end)
@@ -109,11 +111,11 @@ My calls (open to correction):
 **My calls (open to correction):**
 - **UI:** WPF.
 - **Loop labels:** dark/calm, full/loud, sparse.
-- **Chop modes:** beat, bar, transient.
+- **Chop modes:** beats, bars, hits. Up to 1.0.1 the last one was called "transient", and folders saved then keep that name.
 - **Stretch warning threshold:** ±8%.
 - **Default trap tempo range for suggestions:** 120–170 BPM, editable.
 - **Default output folder:** `Documents\Flipbox\<song name>\`, changeable and remembered.
-- **Filename pattern (final review fix):** `<song> - <label> <N> bars <BPM>bpm <Key> from <m>m<ss>s [clean|stretched].wav`. Chops go in `<song> - <label> chops (<mode>) from <m>m<ss>s\01.wav, 02.wav …`. `from 1m17s` is where the section starts in the song (minutes and whole seconds, two-digit seconds: `from 0m05s`), taken from the selection's own grid. Two different sections with the same label and length therefore never share a name; saving the same section again with the same settings replaces its own file or set.
+- **Filename pattern (final review fix):** `<song> - <label> <N> bars <BPM>bpm <Key> from <m>m<ss>s [clean|stretched].wav`. Chops go in `<song> - <label> chops (<mode>) from <m>m<ss>s\01.wav, 02.wav …`, and one dragged from its pad is `<song> - <label> hit <n> of <count> <BPM>bpm from <m>m<ss>s [clean|stretched].wav` (or `beat`, `bar`). `from 1m17s` is where the section starts in the song (minutes and whole seconds, two-digit seconds: `from 0m05s`), taken from the selection's own grid. Two different sections with the same label and length therefore never share a name; saving the same section again with the same settings replaces its own file or set.
 - **Libraries:**
   - **NAudio** (MIT) for decoding (Media Foundation) and playback.
   - **SoundTouch** (LGPL-2.1, through a .NET wrapper) for time-stretch and pitch-shift.
@@ -186,10 +188,10 @@ The prototype's numbers on *Sir Alonne* are the reference results.
 - **Chops (my call on the details):**
   - Chops come from the **selected loop**, after its stretch/pitch settings are applied.
   - They follow the **song's own grid**, not FL's: one chop per song beat, so a 3/4 song gives 3 per bar. One-shot chops are hits of the original music, so its own beats are the meaningful cut points.
-  - Modes are **beat, bar and transient.** "Half-bar" is replaced by "bar" because a 3/4 half-bar would cut mid-beat.
+  - Modes are **beats, bars and hits.** "Half-bar" is replaced by "bar" because a 3/4 half-bar would cut mid-beat.
   - **One gain factor for the whole set,** so relative levels between chops are kept.
   - beat and bar chops cut exactly on the grid
-  - transient chops cut at envelope peaks above an adaptive threshold, snapped back to the nearest zero crossing within 2 ms
+  - hit chops cut at envelope peaks above an adaptive threshold, snapped back to the nearest zero crossing within 2 ms
   - each chop gets a 2 ms fade-in and a 5 ms fade-out
   - numbered in time order
 

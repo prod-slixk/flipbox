@@ -56,7 +56,10 @@ public partial class MainViewModel
 
     /// <summary>Why the pads are empty; "" when they aren't.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPadNote))]
     private string _padNote = PickALoop;
+
+    public bool HasPadNote => PadNote.Length > 0;
 
     private const string PickALoop = "Pick a loop to play its chops here.";
 
@@ -244,8 +247,8 @@ public partial class MainViewModel
         var waves = chops.Select(chop => Loudness(chop, PadWaveBars)).ToArray();
         double loudest = waves.SelectMany(w => w).DefaultIfEmpty(0).Max();
         if (loudest > 0)
-            foreach (var wave in waves)
-                for (int b = 0; b < wave.Length; b++) wave[b] /= loudest;
+            foreach (var wave in waves) // the square root, or the tail of a hit and every quiet chop would be dots
+                for (int b = 0; b < wave.Length; b++) wave[b] = Math.Sqrt(wave[b] / loudest);
         return new ChopSet(chops, starts, waves);
     }
 

@@ -12,11 +12,13 @@ public sealed partial class ChopPad(char key) : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasChop))]
     [NotifyPropertyChangedFor(nameof(Name))]
+    [NotifyPropertyChangedFor(nameof(LeaveOutName))]
     private int _number;
 
     /// <summary>The chop isn't saved with the others.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Name))]
+    [NotifyPropertyChangedFor(nameof(LeaveOutName))]
     private bool _isLeftOut;
 
     [ObservableProperty]
@@ -30,4 +32,9 @@ public sealed partial class ChopPad(char key) : ObservableObject
 
     /// <summary>For screen readers.</summary>
     public string Name => !HasChop ? $"Key {KeyText}, empty" : $"Chop {Number}, key {KeyText}{(IsLeftOut ? ", left out" : "")}";
+    /// <summary>What its corner button does, for screen readers.</summary>
+    public string LeaveOutName => $"{(IsLeftOut ? "Put back" : "Leave out")} chop {Number}";
+
+    public string ToolTip { get; } = $"Click or press {key} to play it, or drag it into your DAW";
+    public string LeaveOutToolTip { get; } = $"Leave it out of “Save chops”, or put it back (Shift+{key})";
 }

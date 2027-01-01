@@ -77,7 +77,11 @@ public partial class MainViewModel
 
     /// <summary>The same in short, with the tempo to expect: "8 bars · 1:17–1:30 · plays at 146 in your DAW".</summary>
     [ObservableProperty]
-    private string _selectionLine = "";
+    [NotifyPropertyChangedFor(nameof(SelectionLine))]
+    private SelectionSummary _selectionSummary = new("");
+
+    /// <summary><see cref="SelectionSummary"/> as one text.</summary>
+    public string SelectionLine => SelectionSummary.ToString();
 
     public bool UseClean
     {
@@ -282,7 +286,7 @@ public partial class MainViewModel
                 var (selection, fits) = span is null ? (null, true) : Rounded(span);
                 _noFitText = fits || selection is null
                     ? ""
-                    : $"No whole FL bar from bar {selection.StartBar} fits before the end of the song at "
+                    : $"No whole 4/4 bar from bar {selection.StartBar} fits before the end of the song at "
                       + $"{CleanTempoCalculator.FormatBpm(CutCleanBpm(selection.Grid) ?? 0)} BPM: start the selection earlier.";
                 Selection = selection;
             }
@@ -296,7 +300,7 @@ public partial class MainViewModel
                 : "Fits the song's bars exactly, but is outside your trap tempo range"))
             .ToList();
         SelectionText = DescribeSelection();
-        SelectionLine = DescribeForDaw();
+        SelectionSummary = DescribeForDaw();
         RestartPreview();
         RestartPads();
     }
@@ -357,27 +361,24 @@ public partial class MainViewModel
         if (sel.LocalGrid)
             text += $" · local grid {sel.Grid.Bpm.ToString("0.#", CultureInfo.InvariantCulture)} BPM {sel.Grid.BeatsPerBar}/4";
         if (_noFitText.Length > 0)
-            text += " · too close to the end of the song for a whole FL bar";
+            text += " · too close to the end of the song for a whole 4/4 bar";
         return text;
     }
 
-    private string DescribeForDaw()
+    private SelectionSummary DescribeForDaw()
     {
-        if (Selection is not { } sel) return DescribeSelection();
+        if (Selection is not { } sel) return new(DescribeSelection());
         static string Bars(double n) => n == 1 ? "1 bar" : $"{FormatNumber(n)} bars";
         var text = $"{Bars(sel.SongBars)} · {FormatTime(sel.StartSec)}–{FormatTime(sel.EndSec)}";
-        if (CutCleanBpm(sel.Grid) is double clean)
-        {
-            double flBars = CleanTempoCalculator.FlBars(sel.Grid, sel.SongBars, clean);
-            // A 3/4 bar or a halved tempo can come out as another number of bars in the DAW.
-            var asBars = Math.Abs(flBars - sel.SongBars) < 0.01 ? "" : $"as {Bars(Math.Round(flBars, 2))} ";
-            text += UseStretch
-                ? $" · stretched to play {asBars}at {FormatNumber(StretchTarget)} in your DAW"
-                : $" · plays {asBars}at {CleanTempoCalculator.FormatBpm(clean)} in your DAW";
-        }
-        if (sel.LocalGrid) text += " · tempo found for these bars alone";
-        if (_noFitText.Length > 0) text += " · too close to the end of the song";
-        return text;
+        var notes = (sel.LocalGrid ? " · tempo found for these bars alone" : "")
+                    + (_noFitText.Length > 0 ? " · too close to the end of the song" : "");
+        if (CutCleanBpm(sel.Grid) is not double clean) return new(text + notes);
+        double dawBars = CleanTempoCalculator.FlBars(sel.Grid, sel.SongBars, clean);
+        // At half the tempo, or from a 3/4 song, the loop can be another number of bars in the DAW.
+        var asBars = Math.Abs(dawBars - sel.SongBars) < 0.01 ? "" : $"as {Bars(Math.Round(dawBars, 2))} ";
+        return UseStretch
+            ? new($"{text} · stretched to play {asBars}at ", FormatNumber(StretchTarget), " in your DAW" + notes)
+            : new($"{text} · plays {asBars}at ", CleanTempoCalculator.FormatBpm(clean), " in your DAW" + notes);
     }
 
     public static string LabelText(LoopLabel label) => label switch

@@ -276,6 +276,17 @@ public sealed class LookTests
         Assert.Equal(200, lists.ActualHeight);
     });
 
+    [Fact]
+    public void Page_WithTheListsUnderEachOther_GivesThemAllTheirHeight() => OnUiThread(() =>
+    {
+        var (page, lists) = Page(viewport: 700);
+        page.LastFills = false;
+        page.Measure(new Size(1000, double.PositiveInfinity));
+        page.Arrange(new Rect(page.DesiredSize));
+        Assert.Equal(262 + 62 + 900, page.DesiredSize.Height);
+        Assert.Equal(900, lists.ActualHeight);
+    });
+
     private static Dictionary<string, byte[]> PackedFiles()
     {
         using var stream = typeof(MainWindow).Assembly.GetManifestResourceStream("Flipbox.g.resources")!;

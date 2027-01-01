@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -27,6 +28,8 @@ public partial class MainWindow : Window
 
     /// <summary>Below this width the record and waveform shrink and the saved files get a row of their own.</summary>
     private const double NarrowWidth = 900;
+    /// <summary>Below this width the chop pads go under the loops: a loop's row needs the room.</summary>
+    private const double PadsBesideWidth = 1040;
 
     public static readonly DependencyProperty IsNarrowProperty =
         DependencyProperty.Register(nameof(IsNarrow), typeof(bool), typeof(MainWindow), new PropertyMetadata(false));
@@ -38,10 +41,21 @@ public partial class MainWindow : Window
         private set => SetValue(IsNarrowProperty, value);
     }
 
+    public static readonly DependencyProperty ArePadsUnderProperty =
+        DependencyProperty.Register(nameof(ArePadsUnder), typeof(bool), typeof(MainWindow), new PropertyMetadata(false));
+
+    /// <summary>The chop pads are under the loops and not beside them.</summary>
+    public bool ArePadsUnder
+    {
+        get => (bool)GetValue(ArePadsUnderProperty);
+        private set => SetValue(ArePadsUnderProperty, value);
+    }
+
     protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
     {
         base.OnRenderSizeChanged(sizeInfo);
         IsNarrow = ActualWidth < NarrowWidth;
+        ArePadsUnder = ActualWidth < PadsBesideWidth;
     }
 
     /// <summary>The record turns while a loop plays. Off when Windows' "Animation effects" setting is off.</summary>
@@ -113,45 +127,72 @@ public partial class MainWindow : Window
         if (!_draggingOut && _vm.CanLoad && DroppedSong(e) is { } path) await _vm.LoadAsync(path);
     }
 
-    /// <summary>The tile the left button went down on, and where; that tile's drag starts only once the mouse has
-    /// moved from there. Cleared on button-up.</summary>
-    private (Point Start, ExportTile Tile)? _tilePress;
-    /// <summary>A tile is being dragged out, so the window doesn't take its own WAV files as a song to open.</summary>
+    /// <summary>What the left button went down on (a loop's row, a pad or a saved tile), and where: it is dragged once the
+    /// mouse has moved from there.</summary>
+    private (Point Start, object Item)? _press;
+    /// <summary>Something is being dragged out, so the window doesn't take its own WAV files as a song to open.</summary>
     private bool _draggingOut;
 
-    private void OnTileMouseDown(object sender, MouseButtonEventArgs e) =>
-        _tilePress = sender is FrameworkElement { DataContext: ExportTile tile } ? (e.GetPosition(this), tile) : null;
-
-    private void OnTileMouseUp(object sender, MouseButtonEventArgs e) => _tilePress = null;
-
-    /// <summary>Drags the pressed tile's files out (to FL Studio's playlist or channel rack, Explorer, …) as a file
-    /// drop, once the mouse has moved past the system drag distance with the left button held, so a click doesn't.
-    /// Not while a save runs (<see cref="MainViewModel.CanDragTiles"/>).</summary>
-    private void OnTileMouseMove(object sender, MouseEventArgs e)
+    private void OnDragSourceDown(object sender, MouseButtonEventArgs e)
     {
-        if (!_vm.CanDragTiles) return;
-        if (e.LeftButton != MouseButtonState.Pressed)
-        {
-            _tilePress = null;
-            return;
-        }
-        if (_tilePress is not { } press || sender is not FrameworkElement { DataContext: ExportTile tile } element
-            || !ReferenceEquals(tile, press.Tile)) return;
+        if (!_draggingOut && sender is FrameworkElement { DataContext: { } item }) _press = (e.GetPosition(this), item);
+    }
+
+    /// <summary>Holds the mouse, or a quick pull would leave a tile or a pad's dots unnoticed. Buttons do that themselves.
+    /// The press ends here, so a pad's dots don't play it.</summary>
+    private void OnDragHandleDown(object sender, MouseButtonEventArgs e)
+    {
+        ((UIElement)sender).CaptureMouse();
+        e.Handled = true;
+    }
+
+    private void OnDragHandleUp(object sender, MouseButtonEventArgs e) => ((UIElement)sender).ReleaseMouseCapture();
+
+    /// <summary>Drags what was pressed out once the mouse has moved past the system drag distance with the left button
+    /// held, so a click doesn't.</summary>
+    private async void OnDragSourceMove(object sender, MouseEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed) _press = null;
+        if (_press is not { } press || sender is not FrameworkElement source || source.DataContext != press.Item) return;
         var moved = e.GetPosition(this) - press.Start;
         if (Math.Abs(moved.X) < SystemParameters.MinimumHorizontalDragDistance
             && Math.Abs(moved.Y) < SystemParameters.MinimumVerticalDragDistance) return;
-        _tilePress = null;
-
-        var paths = tile.Paths.Where(File.Exists).ToArray();
-        if (paths.Length == 0)
-        {
-            _vm.ErrorMessage = "These files were moved or deleted. Save them again to drag them out.";
-            return;
-        }
-        _draggingOut = true;
-        try { DragDrop.DoDragDrop(element, new DataObject(DataFormats.FileDrop, paths), DragDropEffects.Copy); }
-        finally { _draggingOut = false; }
+        _press = null;
+        await DragOutAsync(source, press.Item);
     }
+
+    /// <summary>Saves <paramref name="item"/> if it needs to be, and then drags its files out (to a DAW, File Explorer, …) as
+    /// a file drop. If the button was let go in the meantime they are just saved.</summary>
+    private async Task DragOutAsync(FrameworkElement source, object item)
+    {
+        if (_draggingOut) return;
+        _draggingOut = true;
+        // Saving a stretched loop can take a moment. With the mouse captured, letting go is noticed even outside the window,
+        // and the button the drag began on isn't clicked.
+        source.CaptureMouse();
+        Mouse.OverrideCursor = Cursors.AppStarting;
+        try
+        {
+            var files = await _vm.FilesToDragAsync(item);
+            bool held = source.IsMouseCaptured && Mouse.LeftButton == MouseButtonState.Pressed;
+            source.ReleaseMouseCapture();
+            Mouse.OverrideCursor = null;
+            if (held && files is not null)
+                DragDrop.DoDragDrop(source, new DataObject(DataFormats.FileDrop, files.ToArray()), DragDropEffects.Copy);
+        }
+        finally
+        {
+            source.ReleaseMouseCapture();
+            Mouse.OverrideCursor = null;
+            _draggingOut = false;
+        }
+    }
+
+    private void OnPadClick(object sender, RoutedEventArgs e) => _vm.PlayPad((ChopPad)((FrameworkElement)sender).DataContext);
+
+    private void OnLeaveOutClick(object sender, RoutedEventArgs e) => _vm.ToggleLeftOut((ChopPad)((FrameworkElement)sender).DataContext);
+
+    private void OnDragHelpClick(object sender, RoutedEventArgs e) => DragTip.IsOpen = true;
 
     private void OnWaveformRangeSelected(object? sender, Controls.TimeRangeEventArgs e) =>
         _vm.SelectRange(e.StartSec, e.EndSec);
@@ -161,16 +202,44 @@ public partial class MainWindow : Window
         if (_vm.SetDownbeatAtCommand.CanExecute(sec)) _vm.SetDownbeatAtCommand.Execute(sec);
     }
 
-    /// <summary>Once a song is open, the space bar plays and stops, and the up and down arrows play the loop above and
-    /// below, wherever the keyboard is (Enter still presses the button it is on). An open menu keeps its keys.</summary>
+    /// <summary>Once a song is open, the space bar plays and stops, the up and down arrows play the loop above and below,
+    /// and the pads' keys play the pads (with Shift, leave them out), wherever the keyboard is. Enter still presses the
+    /// button it is on, a text box gets what is typed, and an open menu keeps its keys.</summary>
     private void OnKeyPressed(object sender, KeyEventArgs e)
     {
-        if (!_vm.HasSession || BeatKeyBox.IsDropDownOpen || Keyboard.Modifiers != ModifierKeys.None) return;
-        if (e.Key is not (Key.Space or Key.Up or Key.Down)) return;
+        if (e.Key == Key.Escape && DragTip.IsOpen)
+        {
+            DragTip.IsOpen = false;
+            e.Handled = true;
+            return;
+        }
+        if (!_vm.HasSession || BeatKeyBox.IsDropDownOpen) return;
+        var modifiers = Keyboard.Modifiers;
+        if (modifiers is ModifierKeys.None or ModifierKeys.Shift && PadFor(e.Key) is { } pad && e.OriginalSource is not TextBoxBase)
+        {
+            e.Handled = true;
+            if (e.IsRepeat) return;
+            if (modifiers == ModifierKeys.Shift) _vm.ToggleLeftOut(pad);
+            else _vm.PlayPad(pad);
+            return;
+        }
+        if (modifiers != ModifierKeys.None || e.Key is not (Key.Space or Key.Up or Key.Down)) return;
         e.Handled = true;
         if (e.OriginalSource == StretchBox) CommitStretchTarget();
         if (e.Key != Key.Space) ShowRow(_vm.StepLoop(e.Key == Key.Down ? 1 : -1));
         else if (!e.IsRepeat) _vm.TogglePreview();
+    }
+
+    private ChopPad? PadFor(Key key)
+    {
+        char letter = key switch
+        {
+            >= Key.D1 and <= Key.D4 => (char)('1' + (key - Key.D1)),
+            >= Key.A and <= Key.Z => (char)('A' + (key - Key.A)),
+            _ => ' ',
+        };
+        int at = MainViewModel.PadKeys.IndexOf(letter);
+        return at < 0 ? null : _vm.Pads[at];
     }
 
     /// <summary>Scrolls the row into view, and brings the keyboard along if it is on the list.</summary>

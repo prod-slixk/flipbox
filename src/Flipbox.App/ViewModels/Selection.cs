@@ -15,6 +15,12 @@ public sealed record Selection(BeatGrid Grid, int StartBar, int SongBars, LoopLa
     public double EndSec => Grid.BarStartSec(StartBar + SongBars);
 }
 
+/// <summary>The selection in short, with <paramref name="Tempo"/> by itself so it can stand out.</summary>
+public sealed record SelectionSummary(string Before, string Tempo = "", string After = "")
+{
+    public override string ToString() => Before + Tempo + After;
+}
+
 /// <summary>Which suggested loops the list shows.</summary>
 public enum LoopFilter { All, Calm, Loud, Sparse }
 

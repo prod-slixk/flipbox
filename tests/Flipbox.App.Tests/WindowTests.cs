@@ -1,7 +1,10 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -64,6 +67,15 @@ public sealed class WindowTests : IClassFixture<WindowTests.Ui>, IDisposable
         public void Dispose() { }
     }
 
+    private sealed class SilentPadPlayer : IPadPlayer
+    {
+        public event EventHandler<AudioClip>? Finished { add { } remove { } }
+        public event EventHandler<Exception>? Failed { add { } remove { } }
+        public void Play(AudioClip chop) { }
+        public void Stop() { }
+        public void Dispose() { }
+    }
+
     private readonly Ui _ui;
     private readonly string _dir = Directory.CreateTempSubdirectory("flipbox-window").FullName;
 
@@ -72,12 +84,13 @@ public sealed class WindowTests : IClassFixture<WindowTests.Ui>, IDisposable
     public void Dispose() => Directory.Delete(_dir, recursive: true);
 
     /// <summary>The window with <paramref name="clip"/> open and its first suggested loop (or first bars) selected.</summary>
-    private (MainWindow Window, MainViewModel Vm) Open(AudioClip clip)
+    private (MainWindow Window, MainViewModel Vm) Open(AudioClip clip, Func<Action, Task>? background = null)
     {
         var store = new SettingsStore(Path.Combine(_dir, "settings.json"));
         store.Save(AppSettings.Default with { OutputRoot = Path.Combine(_dir, "out") });
         // Everything inline, so each command has finished when it returns.
-        var vm = new MainViewModel(store, work => { work(); return Task.CompletedTask; }, ui => ui(), () => new SilentPlayer());
+        var vm = new MainViewModel(store, background ?? (work => { work(); return Task.CompletedTask; }), ui => ui(), () => new SilentPlayer(),
+            padPlayerFactory: () => new SilentPadPlayer());
         var window = new MainWindow(vm) { ShowActivated = false };
         window.Show();
         var song = Path.Combine(_dir, "song.wav");
@@ -328,6 +341,246 @@ public sealed class WindowTests : IClassFixture<WindowTests.Ui>, IDisposable
         waveform.RaiseEvent(wheel);
         Assert.True(wheel.Handled); // or the page would scroll as well
         Assert.True(waveform.VisibleEndSec - waveform.VisibleStartSec < 59);
+        window.Close();
+    });
+
+    // --- Chop pads
+
+    private static ChopPad Pad(MainViewModel vm, string key) => vm.Pads.Single(p => p.KeyText == key);
+
+    /// <summary>The button that plays a pad, and the small one that leaves its chop out.</summary>
+    private static (Button Play, Button LeaveOut) PadButtons(Window window, ChopPad pad)
+    {
+        var buttons = Descendants((ItemsControl)window.FindName("PadGrid")).OfType<Button>().Where(b => b.DataContext == pad).ToList();
+        return (buttons[0], buttons[1]);
+    }
+
+    private static void Click(ButtonBase button) => button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, button));
+
+    [DllImport("user32.dll")] private static extern bool SetKeyboardState(byte[] keys);
+
+    private static void HoldShift(bool down)
+    {
+        var keys = new byte[256];
+        if (down) keys[0x10] = keys[0xA0] = 0x80; // Shift, left Shift
+        SetKeyboardState(keys);
+    }
+
+    [Fact]
+    public void PadKeys_PlayThePads() => _ui.Run(() =>
+    {
+        var (window, vm) = OpenWithLoops();
+        vm.PlayPreviewCommand.Execute(null);
+        foreach (var (key, pad) in new[] { (Key.D1, "1"), (Key.W, "W"), (Key.D, "D"), (Key.V, "V") })
+        {
+            Assert.True(Press(window, key));
+            Assert.Equal(new[] { pad }, vm.Pads.Where(p => p.IsPlaying).Select(p => p.KeyText));
+        }
+        Assert.False(vm.IsPreviewOn);
+        Assert.False(Press(window, Key.T)); // not a pad
+        window.Close();
+    });
+
+    /// <summary>The key menu keeps the keyboard after a key is picked. A, C, D, E and F are names of keys as well as pads.</summary>
+    [Fact]
+    public void PadKeys_WorkAfterPickingAKey_ButNotWhileTyping() => _ui.Run(() =>
+    {
+        var (window, vm) = OpenWithLoops();
+        var menu = (ComboBox)window.FindName("BeatKeyBox");
+        Assert.True(Press(window, Key.D, menu));
+        Assert.True(Pad(vm, "D").IsPlaying);
+
+        menu.IsDropDownOpen = true;
+        Assert.False(Press(window, Key.F, menu));
+        menu.IsDropDownOpen = false;
+        Assert.False(Press(window, Key.D1, (TextBox)window.FindName("StretchBox")));
+        Assert.True(Pad(vm, "D").IsPlaying);
+        window.Close();
+    });
+
+    [Fact]
+    public void ShiftAndAPadKey_LeavesItsChopOut() => _ui.Run(() =>
+    {
+        var (window, vm) = OpenWithLoops();
+        HoldShift(true);
+        try { Assert.True(Press(window, Key.W)); }
+        finally { HoldShift(false); }
+        Assert.True(Pad(vm, "W").IsLeftOut);
+        Assert.False(Pad(vm, "W").IsPlaying);
+        window.Close();
+    });
+
+    [Fact]
+    public void ClickingAPad_PlaysIt_AndItsCornerLeavesItOut() => _ui.Run(() =>
+    {
+        var (window, vm) = OpenWithLoops();
+        var pad = Pad(vm, "E");
+        var (play, leaveOut) = PadButtons(window, pad);
+        Assert.Equal(ClickMode.Press, play.ClickMode); // it sounds as the button goes down
+        Click(play);
+        Assert.True(pad.IsPlaying);
+
+        int count = vm.Pads.Count(p => p.HasChop);
+        Assert.Equal("Leave out chop 7", AutomationProperties.GetName(leaveOut));
+        Click(leaveOut);
+        Assert.True(pad.IsLeftOut);
+        Layout(window);
+        Assert.Equal("Put back chop 7", AutomationProperties.GetName(leaveOut));
+        Assert.Equal("Chop 7, key E, left out", AutomationProperties.GetName(play));
+        window.Close();
+    });
+
+    /// <summary>The dots are for dragging, so taking hold of them makes no sound.</summary>
+    [Fact]
+    public void PressingAPadsDots_DoesNotPlayIt() => _ui.Run(() =>
+    {
+        var (window, vm) = OpenWithLoops();
+        var (play, _) = PadButtons(window, Pad(vm, "E"));
+        static MouseButtonEventArgs Down() => new(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent };
+        var dots = Descendants(play).OfType<FrameworkElement>().Single(d => d.Name == "Dots");
+        dots.RaiseEvent(Down());
+        Assert.DoesNotContain(vm.Pads, p => p.IsPlaying);
+        window.Close();
+    });
+
+    [Fact]
+    public void ChopButtons_ChooseTheCut_AndOneButtonSavesWhatIsLeft() => _ui.Run(() =>
+    {
+        var (window, vm) = OpenWithLoops();
+        var content = (DependencyObject)window.Content;
+        var chips = Descendants(content).OfType<RadioButton>().Where(b => b.GroupName == "ChopMode").ToList();
+        string[] Texts() { Layout(window); return chips.Select(c => string.Concat(Descendants(c).OfType<TextBlock>().Select(t => t.Text))).ToArray(); }
+        chips[1].IsChecked = true;
+        Assert.Equal(new[] { "Beats", "Bars 8", "Hits" }, Texts());
+        chips[0].IsChecked = true;
+        Assert.Equal(new[] { "Beats 24", "Bars", "Hits" }, Texts());
+
+        vm.ToggleLeftOut(Pad(vm, "1"));
+        var save = (Button)window.FindName("SaveChopsButton");
+        Layout(window);
+        Assert.Equal("Save 23 chops", save.Content);
+        save.Command.Execute(save.CommandParameter);
+        Assert.Equal(23, vm.Tiles.Single().Paths.Count);
+        window.Close();
+    });
+
+    [Theory]
+    [InlineData(1120, 830, false)]
+    [InlineData(1040, 830, false)]
+    [InlineData(1000, 830, true)]
+    [InlineData(720, 560, true)]
+    public void Pads_AreBesideTheLoops_OrUnderThemInANarrowWindow(double width, double height, bool under) => _ui.Run(() =>
+    {
+        var (window, vm) = OpenWithLoops();
+        vm.ChopMode = Flipbox.Core.Export.ChopMode.Beat; // 24 chops, so there are pages to turn
+        vm.NextPadsCommand.Execute(null);
+        (window.Width, window.Height) = (width, height);
+        Layout(window);
+        var content = (FrameworkElement)window.Content;
+        Rect Place(string name)
+        {
+            var part = (FrameworkElement)window.FindName(name);
+            return part.TransformToAncestor(content).TransformBounds(new Rect(part.RenderSize));
+        }
+        var arrows = Descendants((DependencyObject)window.FindName("PadPanel")).OfType<System.Windows.Shapes.Path>()
+            .Where(a => a.Name == "Arrow" && a.IsVisible).ToList();
+        Assert.Equal(2, arrows.Count);
+        Assert.All(arrows, a => Assert.False(a.Data?.Bounds.IsEmpty ?? true));
+        Rect loops = Place("LoopList"), pads = Place("PadGrid");
+        if (under) Assert.True(pads.Top >= loops.Bottom && pads.Width > width - 80, $"loops {loops}, pads {pads}");
+        else Assert.True(pads.Left >= loops.Right && Math.Abs(pads.Top - loops.Top) < 12, $"loops {loops}, pads {pads}");
+
+        var buttons = vm.Pads.Select(p => PadButtons(window, p).Play).ToList();
+        Assert.All(buttons, b => Assert.Same(Application.Current.Resources["TextBrush"], b.Foreground));
+        Assert.All(buttons, b => Assert.True(b.ActualWidth >= 80 && b.ActualHeight >= 40, $"a pad is {b.ActualWidth:0}×{b.ActualHeight:0}"));
+        Assert.All(Descendants((DependencyObject)window.FindName("PadPanel")).OfType<TextBlock>().Where(t => t.IsVisible),
+            t => Assert.True(LayoutInformation.GetLayoutClip(t) is null, $"\"{t.Text}\" is cut off"));
+        window.Close();
+    });
+
+    // --- Dragging out
+
+    [Fact]
+    public void TheWords_FitAnyDaw() => _ui.Run(() =>
+    {
+        var (window, vm) = OpenWithLoops();
+        vm.SaveLoopCommand.Execute(null);
+        ((ToggleButton)window.FindName("EditToggle")).IsChecked = true;
+        Layout(window);
+        var parts = Descendants((DependencyObject)window.Content).ToList();
+        var texts = parts.OfType<TextBlock>().Select(t => t.Text.Length > 0 ? t.Text : string.Concat(t.Inlines.OfType<Run>().Select(r => r.Text)))
+            .Concat(parts.OfType<FrameworkElement>().Select(p => p.ToolTip as string ?? "")).ToList();
+        Assert.Contains("Drag into your DAW", texts);
+        Assert.Contains(texts, t => t.Contains("plays at 146 in your DAW"));
+        Assert.DoesNotContain(texts, t => t.Contains("FL Studio"));
+        window.Close();
+    });
+
+    /// <summary>A quick pull leaves the tile between two mouse moves, and without the mouse held it wouldn't notice. A row
+    /// and a pad have a button that needs the mouse for its click.</summary>
+    [Fact]
+    public void PressingWhatCanBeDragged_HoldsTheMouse_ButLeavesItToAButton() => _ui.Run(() =>
+    {
+        var (window, vm) = OpenWithLoops();
+        vm.SaveLoopCommand.Execute(null);
+        Layout(window);
+        void Send(UIElement to, RoutedEvent what) =>
+            to.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = what });
+        var pad = PadButtons(window, vm.Pads[0]).Play;
+        var tile = Descendants((DependencyObject)window.Content).OfType<Border>().First(b => b.DataContext is ExportTile && b.Child is not null);
+        var dots = Descendants(pad).OfType<Border>().Single(b => b.Name == "Dots");
+        foreach (var held in new[] { tile, dots })
+        {
+            Send(held, UIElement.PreviewMouseLeftButtonDownEvent);
+            Send(held, UIElement.MouseLeftButtonDownEvent);
+            Assert.True(held.IsMouseCaptured);
+            Send(held, UIElement.MouseLeftButtonUpEvent);
+            Assert.Null(Mouse.Captured);
+        }
+
+        var row = Descendants((DependencyObject)window.FindName("LoopRows")).OfType<Button>().First();
+        foreach (var button in new[] { row, pad })
+        {
+            Send(button, UIElement.PreviewMouseLeftButtonDownEvent);
+            Assert.Null(Mouse.Captured);
+        }
+        window.Close();
+    });
+
+    /// <summary>It takes room at the top, so for a quick save the page would jump under the mouse, mid-drag.</summary>
+    [Fact]
+    public void Progress_ShowsOnlyWhenTheWorkTakesAWhile() => _ui.Run(() =>
+    {
+        TaskCompletionSource? saving = null;
+        var (window, vm) = Open(TestSignals.ClickTrack(109.5, 3, 0.37, 60), work => { work(); return saving?.Task ?? Task.CompletedTask; });
+        var progress = (FrameworkElement)window.FindName("BusyStrip");
+        Layout(window);
+        saving = new();
+        vm.SaveLoopCommand.Execute(null);
+        window.UpdateLayout();
+        Assert.True(vm.IsBusy);
+        Assert.False(progress.IsVisible);
+        for (int i = 0; i < 100 && !progress.IsVisible; i++) Draw(window);
+        Assert.True(progress.IsVisible);
+
+        saving.SetResult();
+        Layout(window);
+        Assert.False(vm.IsBusy);
+        Assert.False(progress.IsVisible);
+        window.Close();
+    });
+
+    [Fact]
+    public void DragNotWorking_ExplainsTheAdministratorSetting() => _ui.Run(() =>
+    {
+        var (window, _) = OpenWithLoops();
+        var tip = (Popup)window.FindName("DragTip");
+        Assert.False(tip.IsOpen);
+        Click((Button)window.FindName("DragHelp"));
+        Assert.True(tip.IsOpen);
+        Assert.Contains("administrator", string.Concat(Descendants(tip.Child).OfType<TextBlock>().Select(t => t.Text)));
+        Assert.True(Press(window, Key.Escape));
+        Assert.False(tip.IsOpen);
         window.Close();
     });
 
