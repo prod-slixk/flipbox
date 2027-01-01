@@ -42,6 +42,21 @@ public partial class MainViewModel
         SaveSettings();
     }
 
+    /// <summary>Shows <see cref="OutputRoot"/> in File Explorer, making it first if nothing was saved yet.</summary>
+    [RelayCommand]
+    private void OpenOutputFolder()
+    {
+        try
+        {
+            Directory.CreateDirectory(OutputRoot); // fails if it is a file, so only a folder is ever opened
+            _openFolder(OutputRoot);
+        }
+        catch (Exception e)
+        {
+            ErrorMessage = $"Couldn't open {OutputRoot}: {e.Message}";
+        }
+    }
+
     /// <summary>
     /// Renders the selection as previewed (<see cref="RenderCurrent"/>'s request) in the background and saves it as
     /// <c>&lt;song&gt; - &lt;label&gt; &lt;N&gt; bars &lt;BPM&gt;bpm &lt;Key&gt; from &lt;m&gt;m&lt;ss&gt;s

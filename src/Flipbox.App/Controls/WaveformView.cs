@@ -17,19 +17,22 @@ public sealed class TimeRangeEventArgs(double startSec, double endSec) : EventAr
 /// The song's waveform as rounded bars (<see cref="WaveformBars"/>), <see cref="Selection"/> in a lit box, and an amber
 /// strip under the parts that don't follow the song's tempo. <see cref="ShowGrid"/> adds the bar lines of
 /// <see cref="Snapshot"/>'s grid, for lining it up; a selection on its own local grid always shows that grid's lines.
+/// The mouse wheel zooms in on the spot under the mouse, and a new <see cref="Selection"/> is brought into view.
 /// Dragging raises <see cref="RangeSelected"/> with the dragged times (a click gives start = end); Alt+click raises
 /// <see cref="DownbeatTapped"/>.
 /// </summary>
 public sealed class WaveformView : FrameworkElement
 {
     public static readonly DependencyProperty PeaksProperty = DependencyProperty.Register(nameof(Peaks),
-        typeof(WaveformPeaks), typeof(WaveformView), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+        typeof(WaveformPeaks), typeof(WaveformView), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender,
+            (view, _) => ((WaveformView)view).ShowWholeSong()));
 
     public static readonly DependencyProperty SnapshotProperty = DependencyProperty.Register(nameof(Snapshot),
         typeof(SessionSnapshot), typeof(WaveformView), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
     public static readonly DependencyProperty SelectionProperty = DependencyProperty.Register(nameof(Selection),
-        typeof(Selection), typeof(WaveformView), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+        typeof(Selection), typeof(WaveformView), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender,
+            (view, e) => ((WaveformView)view).ShowSelection(e.OldValue as Selection)));
 
     public static readonly DependencyProperty ShowGridProperty = DependencyProperty.Register(nameof(ShowGrid),
         typeof(bool), typeof(WaveformView), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
@@ -79,6 +82,14 @@ public sealed class WaveformView : FrameworkElement
     /// <summary>A press and release closer than this (in pixels) is a click, not a drag.</summary>
     private const double ClickSlop = 4;
 
+    /// <summary>One notch of the mouse wheel zooms by this much.</summary>
+    private const double ZoomPerNotch = 1.25;
+    /// <summary>The closest zoom shows this much of the song.</summary>
+    private const double MinVisibleSec = 2;
+
+    /// <summary>How many times larger than the whole song in view.</summary>
+    private double _zoom = 1;
+
     private double? _dragFrom, _dragTo;
 
     public WaveformView()
@@ -95,8 +106,44 @@ public sealed class WaveformView : FrameworkElement
     }
 
     private double Duration => Peaks?.DurationSec ?? 0;
-    private double X(double sec) => Duration > 0 ? sec / Duration * ActualWidth : 0;
-    private double Sec(double x) => ActualWidth > 0 ? Math.Clamp(x, 0, ActualWidth) / ActualWidth * Duration : 0;
+    private double VisibleSec => Duration / _zoom;
+    private double PixelsPerSec => Duration > 0 ? ActualWidth / VisibleSec : 0;
+    private double X(double sec) => (sec - VisibleStartSec) * PixelsPerSec;
+    private double Sec(double x) => PixelsPerSec > 0 ? VisibleStartSec + Math.Clamp(x, 0, ActualWidth) / PixelsPerSec : 0;
+
+    /// <summary>The part of the song in view.</summary>
+    public double VisibleStartSec { get; private set; }
+    public double VisibleEndSec => VisibleStartSec + VisibleSec;
+
+    /// <summary>Zooms in (<paramref name="notches"/> &gt; 0) or out, keeping what is at <paramref name="x"/> where it is.</summary>
+    public void ZoomAt(double x, double notches)
+    {
+        if (!(PixelsPerSec > 0)) return;
+        double sec = Sec(x), fromLeft = (sec - VisibleStartSec) / VisibleSec;
+        _zoom = Math.Clamp(_zoom * Math.Pow(ZoomPerNotch, notches), 1, Math.Max(1, Duration / MinVisibleSec));
+        ShowFrom(sec - fromLeft * VisibleSec);
+    }
+
+    private void ShowFrom(double startSec)
+    {
+        VisibleStartSec = Math.Clamp(startSec, 0, Math.Max(0, Duration - VisibleSec));
+        InvalidateVisual();
+    }
+
+    private void ShowWholeSong() => (_zoom, VisibleStartSec) = (1, 0);
+
+    /// <summary>Moves just far enough to show all of a new selection, zooming out if it is too long. One that moved by
+    /// less than a bar only followed a change to the grid: then the view stays on what the user is lining up.</summary>
+    private void ShowSelection(Selection? old)
+    {
+        if (Selection is not { } s || (s.StartSec >= VisibleStartSec && s.EndSec <= VisibleEndSec)) return;
+        double nearly = 0.75 * s.Grid.BarSec;
+        if (old is not null && Math.Abs(s.StartSec - old.StartSec) < nearly && Math.Abs(s.EndSec - old.EndSec) < nearly) return;
+        const double margin = 0.05; // of what shows
+        double length = s.EndSec - s.StartSec;
+        if (length > VisibleSec * (1 - 2 * margin)) _zoom = Math.Max(1, Duration * (1 - 2 * margin) / length);
+        ShowFrom(s.StartSec < VisibleStartSec ? s.StartSec - margin * VisibleSec : s.EndSec - (1 - margin) * VisibleSec);
+    }
 
     protected override void OnRender(DrawingContext dc)
     {
@@ -137,25 +184,35 @@ public sealed class WaveformView : FrameworkElement
             if (steady[b - 1]) { b++; continue; }
             int from = b;
             while (b <= steady.Length && !steady[b - 1]) b++;
-            double x0 = from == 1 ? 0 : X(g.BarStartSec(from)), x1 = Math.Min(ActualWidth, X(g.BarStartSec(b)));
+            double x0 = X(from == 1 ? 0 : g.BarStartSec(from)), x1 = X(Math.Min(Duration, g.BarStartSec(b)));
+            if (x1 < 0 || x0 > ActualWidth) continue;
             dc.DrawRoundedRectangle(Theme.Warning, null, new Rect(x0, y, Math.Max(StripHeight, x1 - x0), StripHeight), 2, 2);
         }
     }
 
     /// <summary>One rounded bar every <see cref="WavePitch"/> pixels: lit inside the selection, dim where the song is
-    /// off its tempo. A silent bar is still a dot, so silence shows where the song is.</summary>
+    /// off its tempo.</summary>
     private void DrawWave(DrawingContext dc, WaveformPeaks peaks, SessionSnapshot? snapshot, Selection? selection, double w, double h)
     {
-        int count = Math.Max(1, (int)(w / WavePitch));
-        double pitch = w / count, width = pitch * WaveFill;
+        int count = Math.Max(1, (int)(w / WavePitch * _zoom)); // in the whole song, so bars keep their place as the view moves
+        double pitch = w * _zoom / count, width = pitch * WaveFill;
         var bars = WaveformBars.Compute(peaks, count);
-        for (int i = 0; i < count; i++)
+        int first = (int)(VisibleStartSec / Duration * count), last = Math.Min(count - 1, (int)(VisibleEndSec / Duration * count));
+        for (int i = first; i <= last; i++)
         {
-            double sec = (i + 0.5) / count * peaks.DurationSec, height = Math.Max(width, bars[i] * h * 0.94);
+            double sec = (i + 0.5) / count * peaks.DurationSec;
             bool selected = selection is not null && sec >= selection.StartSec && sec < selection.EndSec;
             var brush = selected ? SelectedWave : IsSteady(snapshot, sec) ? Theme.Wave : Theme.DimWave;
-            dc.DrawRoundedRectangle(brush, null, new Rect(i * pitch + (pitch - width) / 2, (h - height) / 2, width, height), width / 2, width / 2);
+            DrawBar(dc, brush, X((double)i / count * peaks.DurationSec), pitch, width, bars[i] * 0.94, h);
         }
+    }
+
+    /// <summary>One rounded bar in the middle of the slot at <paramref name="x"/>, <paramref name="level"/> (0 to 1) of
+    /// <paramref name="h"/> high. Silence is a dot.</summary>
+    internal static void DrawBar(DrawingContext dc, Brush brush, double x, double pitch, double width, double level, double h)
+    {
+        double height = Math.Max(width, level * h);
+        dc.DrawRoundedRectangle(brush, null, new Rect(x + (pitch - width) / 2, (h - height) / 2, width, height), width / 2, width / 2);
     }
 
     private static bool IsSteady(SessionSnapshot? snapshot, double sec)
@@ -170,12 +227,12 @@ public sealed class WaveformView : FrameworkElement
     /// drawn stronger so bars are easy to count.</summary>
     private void DrawBarLines(DrawingContext dc, Core.Analysis.BeatGrid grid, int first, int last, double h, Pen pen, Pen strong)
     {
-        double barPx = X(grid.BarSec);
+        double barPx = grid.BarSec * PixelsPerSec;
         if (!(barPx > 0)) return;
         int step = 1;
         while (barPx * step < MinBarLineSpacing) step *= 2;
-        last = Math.Min(last, grid.BarCount(Duration) + 1);
-        for (int bar = Math.Max(1, first); bar <= last; bar++)
+        last = Math.Min(Math.Min(last, grid.BarCount(Duration) + 1), grid.BarAt(VisibleEndSec));
+        for (int bar = Math.Max(Math.Max(1, first), grid.BarAt(VisibleStartSec)); bar <= last; bar++)
         {
             if ((bar - 1) % step != 0) continue;
             double x = Math.Round(X(grid.BarStartSec(bar))) + 0.5;
@@ -197,6 +254,15 @@ public sealed class WaveformView : FrameworkElement
         _dragFrom = _dragTo = Math.Clamp(x, 0, ActualWidth);
         CaptureMouse();
         InvalidateVisual();
+    }
+
+    protected override void OnMouseWheel(MouseWheelEventArgs e)
+    {
+        base.OnMouseWheel(e);
+        if (Peaks is null) return;
+        e.Handled = true; // the page doesn't scroll as well
+        if (_dragFrom is not null) return;
+        ZoomAt(e.GetPosition(this).X, e.Delta / (double)Mouse.MouseWheelDeltaForOneLine);
     }
 
     protected override void OnMouseMove(MouseEventArgs e)

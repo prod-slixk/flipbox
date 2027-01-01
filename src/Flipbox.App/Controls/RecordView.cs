@@ -8,7 +8,7 @@ public enum RecordGlyph { Play, Stop, Drop }
 
 /// <summary>
 /// The record: the face of the Play and Stop buttons and of the empty screen. The ring around it fills with
-/// <see cref="Progress"/>. Drawn on a 222-unit square, scaled to the element's size.
+/// <see cref="Progress"/>, and <see cref="Turn"/> spins it. Drawn on a 222-unit square, scaled to the element's size.
 /// </summary>
 public sealed class RecordView : FrameworkElement
 {
@@ -16,6 +16,9 @@ public sealed class RecordView : FrameworkElement
         typeof(RecordGlyph), typeof(RecordView), new FrameworkPropertyMetadata(RecordGlyph.Play, FrameworkPropertyMetadataOptions.AffectsRender));
 
     public static readonly DependencyProperty ProgressProperty = DependencyProperty.Register(nameof(Progress),
+        typeof(double), typeof(RecordView), new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public static readonly DependencyProperty AngleProperty = DependencyProperty.Register(nameof(Angle),
         typeof(double), typeof(RecordView), new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsRender));
 
     public RecordGlyph Glyph
@@ -30,6 +33,20 @@ public sealed class RecordView : FrameworkElement
         get => (double)GetValue(ProgressProperty);
         set => SetValue(ProgressProperty, value);
     }
+
+    /// <summary>How far the record has turned, in degrees clockwise. Its light and label turn; the ring and the symbol
+    /// on the label stay upright.</summary>
+    public double Angle
+    {
+        get => (double)GetValue(AngleProperty);
+        set => SetValue(AngleProperty, value);
+    }
+
+    /// <summary>A real record's speed: 33 1/3 turns a minute.</summary>
+    private const double DegreesPerSec = 200;
+
+    /// <summary>Turns the record on by as much as it would turn in <paramref name="elapsed"/>.</summary>
+    public void Turn(TimeSpan elapsed) => Angle = (Angle + DegreesPerSec * elapsed.TotalSeconds) % 360;
 
     private const double Size = 222, RingRadius = 108, DiscRadius = 99, LabelRadius = 40;
     private static readonly Point Centre = new(Size / 2, Size / 2);
@@ -51,7 +68,9 @@ public sealed class RecordView : FrameworkElement
         double scale = Math.Min(ActualWidth, ActualHeight) / Size;
         if (!(scale > 0)) return;
         dc.PushTransform(new ScaleTransform(scale, scale));
+        dc.PushTransform(new RotateTransform(Angle, Centre.X, Centre.Y));
         dc.DrawDrawing(Disc);
+        dc.Pop();
         double progress = Math.Clamp(Progress, 0, 1);
         if (progress > 0) dc.DrawGeometry(null, RingPen, Arc(progress));
         if (Glyph == RecordGlyph.Drop) dc.DrawGeometry(null, DropPen, DropShape);

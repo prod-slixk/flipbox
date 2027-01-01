@@ -54,11 +54,15 @@ To uninstall, delete the folder and `%AppData%\Flipbox`, where the settings are 
 - **full/loud**: the loudest parts
 - **sparse**: few, distinct hits, which makes it good for chopping
 
+Each one shows a small waveform of just those bars and the key they are in. **All**, **Calm**, **Loud** and **Sparse**
+above the list show one kind at a time.
+
 The stars rate how smoothly the end of the section leads back into its start. "weak seam" means you'll probably hear the
 loop restart.
 
 To choose your own section, drag on the waveform. The selection snaps to whole bars, and grows if needed so the loop is
-a whole number of bars in FL. A single click selects one bar.
+a whole number of bars in FL. A single click selects one bar. Scroll over the waveform to zoom in on the spot under the
+mouse, and scroll back to see the whole song.
 
 An amber line under the waveform marks parts that don't follow the song's main tempo, such as a free-time intro. Flipbox never suggests
 loops from them. If you select one yourself, it works out the tempo and bars again for just that section. You can do the
@@ -81,14 +85,26 @@ For any other tempo, type it next to **Stretch to**, press Enter and click **Str
 warning shows how far you're stretching once it passes 8% either way, where the sound starts to change noticeably. To go
 back, click a clean tempo.
 
+### Match the key
+
 **Pitch** moves the loop up or down by as much as 12 semitones without changing its tempo, clean or stretched.
+
+Or pick your beat's key next to **My beat is in**, and Flipbox sets the pitch for you by the smallest move. A song in
+F minor goes up 2 semitones for a beat in G minor. Major and minor keys with the same notes, such as C major and A minor,
+count as a match. The key stays picked for the next song, until you choose **Any key** or change the pitch yourself. If
+the song's key is unclear, Flipbox says so and leaves the pitch alone.
 
 ### Preview
 
 Click the record to play the selection exactly as it will be saved, over and over. It keeps up when you change the tempo,
-pitch or selection, and the ring around the record shows how far through the loop you are. Click the record again to
-stop. **Click** turns the metronome on or off. It ticks at the tempo you'll set in FL, so it's the quickest way to
-hear whether the grid is right.
+pitch or selection. The record turns while the loop plays, and the ring around it shows how far through the loop you are.
+Click the record again to stop. **Click** turns the metronome on or off. It ticks at the tempo you'll set in FL, so it's
+the quickest way to hear whether the grid is right.
+
+From the keyboard:
+
+- **Space** plays and stops.
+- **Up** and **Down** play the previous and next loop in the list.
 
 ### Fix the grid
 
@@ -118,7 +134,8 @@ Each save adds a tile you can drag into FL Studio, or anywhere else that accepts
 
 ## Exported files
 
-Files go to `Documents\Flipbox\<song>\`. **Change…** picks another folder, and Flipbox remembers it.
+Files go to `Documents\Flipbox\<song>\`. **Open folder** opens the `Flipbox` folder in File Explorer. **Change…** picks
+another folder, and Flipbox remembers it.
 
 ```
 Documents\Flipbox\Song\

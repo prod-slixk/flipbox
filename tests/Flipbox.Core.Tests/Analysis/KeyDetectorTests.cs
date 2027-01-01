@@ -45,4 +45,29 @@ public class KeyDetectorTests
         Assert.Equal("C#min", new KeyResult(11, true, 1, true).Transposed(2).ShortName);
         Assert.Equal("Bmaj", new KeyResult(0, false, 1, true).Transposed(-1).ShortName);
     }
+
+    private static KeyResult Key(int tonic, bool minor) => new(tonic, minor, 1, true);
+
+    [Theory]
+    [InlineData(5, 7, 2)]    // F minor to G minor: up 2
+    [InlineData(5, 5, 0)]    // already there
+    [InlineData(5, 4, -1)]
+    [InlineData(11, 0, 1)]   // B to C is one up, not eleven down
+    [InlineData(0, 11, -1)]
+    [InlineData(0, 5, 5)]
+    [InlineData(0, 7, -5)]   // down 5 is shorter than up 7
+    [InlineData(0, 6, -6)]   // as far up as down: down
+    public void SemitonesTo_IsTheSmallestMove(int from, int to, int expected)
+    {
+        Assert.Equal(expected, Key(from, true).SemitonesTo(Key(to, true)));
+        Assert.Equal(expected, Key(from, false).SemitonesTo(Key(to, false)));
+    }
+
+    [Theory]
+    [InlineData(8, false, 7, true, 2)]   // G# major has F minor's notes, so it goes to A# major, which has G minor's
+    [InlineData(5, true, 8, false, 0)]   // F minor and G# major: the same notes already
+    [InlineData(9, true, 0, false, 0)]   // A minor and C major
+    [InlineData(0, false, 0, true, 3)]   // C major to C minor's notes (D# major)
+    public void SemitonesTo_BetweenMajorAndMinor_MatchesTheNotes(int from, bool fromMinor, int to, bool toMinor, int expected) =>
+        Assert.Equal(expected, Key(from, fromMinor).SemitonesTo(Key(to, toMinor)));
 }

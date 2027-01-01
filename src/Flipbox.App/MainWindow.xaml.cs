@@ -44,15 +44,28 @@ public partial class MainWindow : Window
         IsNarrow = ActualWidth < NarrowWidth;
     }
 
-    /// <summary>While the preview is on, the ring around the record follows the loop, once per frame.</summary>
+    /// <summary>The record turns while a loop plays. Off when Windows' "Animation effects" setting is off.</summary>
+    public bool RecordTurns { get; set; } = SystemParameters.ClientAreaAnimation;
+
+    /// <summary>When the last frame was drawn; null before the first one since the preview was turned on.</summary>
+    private TimeSpan? _lastFrame;
+
+    /// <summary>While the preview is on, the record and the ring around it follow the loop, once per frame.</summary>
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName != nameof(MainViewModel.IsPreviewOn)) return;
         CompositionTarget.Rendering -= OnFrame;
+        _lastFrame = null;
         if (_vm.IsPreviewOn) CompositionTarget.Rendering += OnFrame;
     }
 
-    private void OnFrame(object? sender, EventArgs e) => PlayingRecord.Progress = _vm.LoopProgress;
+    private void OnFrame(object? sender, EventArgs e)
+    {
+        var now = ((RenderingEventArgs)e).RenderingTime;
+        PlayingRecord.Progress = _vm.LoopProgress;
+        if (RecordTurns && _vm.IsLoopPlaying && _lastFrame is { } last) PlayingRecord.Turn(now - last);
+        _lastFrame = now;
+    }
 
     protected override void OnSourceInitialized(EventArgs e)
     {
@@ -148,6 +161,26 @@ public partial class MainWindow : Window
         if (_vm.SetDownbeatAtCommand.CanExecute(sec)) _vm.SetDownbeatAtCommand.Execute(sec);
     }
 
+    /// <summary>Once a song is open, the space bar plays and stops, and the up and down arrows play the loop above and
+    /// below, wherever the keyboard is (Enter still presses the button it is on). An open menu keeps its keys.</summary>
+    private void OnKeyPressed(object sender, KeyEventArgs e)
+    {
+        if (!_vm.HasSession || BeatKeyBox.IsDropDownOpen || Keyboard.Modifiers != ModifierKeys.None) return;
+        if (e.Key is not (Key.Space or Key.Up or Key.Down)) return;
+        e.Handled = true;
+        if (e.OriginalSource == StretchBox) CommitStretchTarget();
+        if (e.Key != Key.Space) ShowRow(_vm.StepLoop(e.Key == Key.Down ? 1 : -1));
+        else if (!e.IsRepeat) _vm.TogglePreview();
+    }
+
+    /// <summary>Scrolls the row into view, and brings the keyboard along if it is on the list.</summary>
+    private void ShowRow(SuggestionRow? row)
+    {
+        if (row is null || LoopRows.ItemContainerGenerator.ContainerFromItem(row) is not FrameworkElement line) return;
+        line.BringIntoView();
+        if (LoopRows.IsKeyboardFocusWithin) line.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+    }
+
     /// <summary>At either end of the list the wheel scrolls the page, in case the window is too short to show it all.</summary>
     private void OnListMouseWheel(object sender, MouseWheelEventArgs e)
     {
@@ -158,7 +191,9 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Leaving the Stretch box commits what was typed (as Enter does).</summary>
-    private void OnStretchBoxLostFocus(object sender, KeyboardFocusChangedEventArgs e)
+    private void OnStretchBoxLostFocus(object sender, KeyboardFocusChangedEventArgs e) => CommitStretchTarget();
+
+    private void CommitStretchTarget()
     {
         if (_vm.ApplyStretchTargetCommand.CanExecute(null)) _vm.ApplyStretchTargetCommand.Execute(null);
     }

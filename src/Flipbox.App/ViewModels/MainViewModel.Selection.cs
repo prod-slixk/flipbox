@@ -9,7 +9,7 @@ using Flipbox.Core.Session;
 namespace Flipbox.App.ViewModels;
 
 /// <summary>The loop selection and its settings: snapping and rounding, local grids, the clean tempo, stretch target
-/// and pitch, and the suggestion and selection display.</summary>
+/// and pitch, and the selection display.</summary>
 public partial class MainViewModel
 {
     /// <summary>Pitch shift limits, in semitones.</summary>
@@ -69,9 +69,6 @@ public partial class MainViewModel
     private string _stretchWarning = "";
 
     [ObservableProperty]
-    private IReadOnlyList<SuggestionRow> _suggestionRows = Array.Empty<SuggestionRow>();
-
-    [ObservableProperty]
     private IReadOnlyList<CleanTempoRow> _cleanTempoRows = Array.Empty<CleanTempoRow>();
 
     /// <summary>e.g. "Bars 5–12 (8) · 0:06.9–0:20.1 · 8 FL bars at 146 BPM"; a hint with no selection.</summary>
@@ -115,29 +112,6 @@ public partial class MainViewModel
         var local = session.LocalGrid(startSec, endSec, grid);
         var (ls, lb) = Snap(local, startSec, endSec);
         SetSpan(new Span(local, ls, lb, LoopLabel.Custom, true), snapshot);
-    }
-
-    /// <summary>Selects a suggested loop (on the song-wide grid, where suggestions come from).</summary>
-    public void SelectSuggestion(LoopSuggestion s)
-    {
-        ArgumentNullException.ThrowIfNull(s);
-        if (Snapshot is not { } snapshot) return;
-        SetSpan(new Span(snapshot.Grid, s.StartBar, s.Bars, s.Label, false), snapshot);
-    }
-
-    [RelayCommand]
-    private void PickSuggestion(LoopSuggestion? s)
-    {
-        if (s is not null) SelectSuggestion(s);
-    }
-
-    /// <summary>Selects a suggestion and starts the preview.</summary>
-    [RelayCommand]
-    private void PlaySuggestion(LoopSuggestion? s)
-    {
-        if (s is null) return;
-        SelectSuggestion(s);
-        PlayPreview();
     }
 
     /// <summary>"Re-detect tempo here": re-detects tempo, meter and downbeat over the selection's time
@@ -195,9 +169,8 @@ public partial class MainViewModel
     {
         Refresh(value);
         RebuildSuggestionRows();
+        MatchKeyAgain();
     }
-
-    partial void OnSelectionChanged(Selection? value) => RebuildSuggestionRows();
 
     partial void OnChosenCleanChanged(CleanTempo? value)
     {
@@ -217,7 +190,9 @@ public partial class MainViewModel
 
     partial void OnPitchChanged(int value)
     {
-        if (!_refreshing) Refresh(Snapshot);
+        if (_refreshing) return;
+        LetGoOfKeyIfOff();
+        Refresh(Snapshot);
     }
 
     /// <summary>A new song: no selection, preview off, default settings (chosen when its snapshot is shown).</summary>
@@ -238,6 +213,7 @@ public partial class MainViewModel
             Pitch = 0;
         }
         finally { _refreshing = false; }
+        LoopFilter = LoopFilter.All;
     }
 
     private void SetSpan(Span span, SessionSnapshot snapshot)
@@ -358,25 +334,6 @@ public partial class MainViewModel
         _songSampleRate <= 0 || LoopRenderer.FitsSource(
             new LoopRequest(span.Grid, span.StartBar, bars, UseStretch ? StretchTarget : clean, UseStretch, 0),
             _songSamples, _songSampleRate);
-
-    private void RebuildSuggestionRows()
-    {
-        var snapshot = Snapshot;
-        if (snapshot is null)
-        {
-            SuggestionRows = Array.Empty<SuggestionRow>();
-            return;
-        }
-        var g = snapshot.Grid;
-        var sel = Selection;
-        SuggestionRows = snapshot.Suggestions
-            .Select(s => new SuggestionRow(s, LabelText(s.Label), $"{s.Bars} bars",
-                $"{FormatTime(g.BarStartSec(s.StartBar))}–{FormatTime(g.BarStartSec(s.StartBar + s.Bars))}",
-                new string('★', s.Stars) + new string('☆', 5 - s.Stars) + (s.WeakSeam ? "  weak seam" : ""),
-                sel is { LocalGrid: false } && sel.Grid == g && sel.StartBar == s.StartBar
-                && sel.SongBars == s.Bars && sel.Label == s.Label))
-            .ToList();
-    }
 
     private string DescribeSelection()
     {

@@ -31,9 +31,12 @@ public partial class MainViewModel
     [ObservableProperty]
     private bool _isRendering;
 
+    /// <summary>The loop can be heard: the preview is on and has finished rendering.</summary>
+    public bool IsLoopPlaying => IsPreviewOn && !IsRendering;
+
     /// <summary>How far through the loop the preview is, 0 to 1; 0 while nothing plays. Changes all the time without
     /// notifying: read it once per frame.</summary>
-    public double LoopProgress => IsPreviewOn && !IsRendering && _player is { } player ? player.Progress : 0;
+    public double LoopProgress => IsLoopPlaying && _player is { } player ? player.Progress : 0;
 
     /// <summary>Preview plays a click on the beats at the target tempo (remembered).</summary>
     public bool ClickOn
@@ -60,6 +63,13 @@ public partial class MainViewModel
     }
 
     private bool CanPreview() => Selection is not null;
+
+    /// <summary>Stops the preview if it is on, else starts it (if there is a selection to play).</summary>
+    public void TogglePreview()
+    {
+        if (IsPreviewOn) StopPreview();
+        else PlayPreview();
+    }
 
     /// <summary>With a selection that can't be cut before the end of the song, says why in
     /// <see cref="ErrorMessage"/> and returns true.</summary>

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -18,8 +19,9 @@ namespace Flipbox.App.ViewModels;
 /// shows only that, so the header never mixes two grids. Call the public members on the UI thread.
 /// <para>
 /// The class is split by responsibility: this file (song loading, header, settings), <c>.Grid</c> (grid edits and
-/// re-snapping), <c>.Selection</c> (selection and loop settings), <c>.Preview</c> (rendering and playback) and
-/// <c>.Export</c> (saving loops and chops, the drag-out tiles and the output folder).
+/// re-snapping), <c>.Selection</c> (selection and loop settings), <c>.Loops</c> (the suggested-loops list),
+/// <c>.KeyMatch</c> (fitting the song to the beat's key), <c>.Preview</c> (rendering and playback) and <c>.Export</c>
+/// (saving loops and chops, the drag-out tiles and the output folder).
 /// Dispose the view model to stop the preview and close the audio device.
 /// </para>
 /// </summary>
@@ -35,6 +37,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private readonly Func<Action, Task> _runInBackground;
     private readonly Action<Action> _runOnUi;
     private readonly Func<ILoopPlayer> _playerFactory;
+    private readonly Action<string> _openFolder;
 
     /// <param name="store">Where settings are loaded from and saved to.</param>
     /// <param name="runInBackground">Runs slow work off the UI thread; defaults to <see cref="Task.Run(Action)"/>.
@@ -43,11 +46,14 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// <see cref="SynchronizationContext"/> current at construction, or running inline when there is none.</param>
     /// <param name="playerFactory">Makes the preview player the first time a loop is previewed; defaults to a
     /// <see cref="PreviewPlayer"/> on the default audio device.</param>
+    /// <param name="openFolder">Shows a folder to the user; defaults to File Explorer.</param>
     public MainViewModel(SettingsStore store, Func<Action, Task>? runInBackground = null, Action<Action>? runOnUi = null,
-        Func<ILoopPlayer>? playerFactory = null)
+        Func<ILoopPlayer>? playerFactory = null, Action<string>? openFolder = null)
     {
         _store = store;
         _playerFactory = playerFactory ?? (() => new PreviewPlayer());
+        _openFolder = openFolder
+                      ?? (folder => Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true })?.Dispose());
         _runInBackground = runInBackground ?? (work => Task.Run(work));
         if (runOnUi is null)
         {
