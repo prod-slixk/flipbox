@@ -320,6 +320,7 @@ public sealed class ExportTests : IDisposable
 
     private sealed class NullPlayer : ILoopPlayer
     {
+        public double Progress => 0;
         public event EventHandler<Exception>? Failed { add { } remove { } }
         public void Play(PreviewMix mix) { }
         public void Stop() { }

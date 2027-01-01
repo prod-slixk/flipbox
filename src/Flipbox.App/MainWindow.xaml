@@ -4,8 +4,8 @@
         xmlns:sys="clr-namespace:System;assembly=System.Runtime"
         xmlns:controls="clr-namespace:Flipbox.App.Controls"
         xmlns:export="clr-namespace:Flipbox.Core.Export;assembly=Flipbox.Core"
-        Title="Flipbox" Width="980" Height="800" MinWidth="720" MinHeight="560"
-        WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" FontSize="14"
+        Title="Flipbox" Width="1120" Height="830" MinWidth="720" MinHeight="560"
+        WindowStartupLocation="CenterScreen" Icon="/Flipbox;component/icon.ico" FontFamily="{StaticResource BodyFont}" FontSize="15" FontWeight="Medium"
         Background="{StaticResource WindowBrush}" Foreground="{StaticResource TextBrush}"
         AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop">
     <Window.Resources>
@@ -17,13 +17,20 @@
         <sys:Int32 x:Key="Earlier">-1</sys:Int32>
         <sys:Int32 x:Key="Later">1</sys:Int32>
 
-        <Style x:Key="ShownWithoutSong" TargetType="FrameworkElement">
-            <Setter Property="Visibility" Value="Collapsed" />
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding HasSession}" Value="False">
-                    <Setter Property="Visibility" Value="Visible" />
-                </DataTrigger>
-            </Style.Triggers>
+        <!-- Drag handle: six dots. -->
+        <DrawingImage x:Key="Grip">
+            <DrawingImage.Drawing>
+                <GeometryDrawing Brush="{StaticResource MutedTextBrush}"
+                                 Geometry="M0,1.5a1.5,1.5 0 1 0 3,0a1.5,1.5 0 1 0 -3,0M6,1.5a1.5,1.5 0 1 0 3,0a1.5,1.5 0 1 0 -3,0M0,7.5a1.5,1.5 0 1 0 3,0a1.5,1.5 0 1 0 -3,0M6,7.5a1.5,1.5 0 1 0 3,0a1.5,1.5 0 1 0 -3,0M0,13.5a1.5,1.5 0 1 0 3,0a1.5,1.5 0 1 0 -3,0M6,13.5a1.5,1.5 0 1 0 3,0a1.5,1.5 0 1 0 -3,0" />
+            </DrawingImage.Drawing>
+        </DrawingImage>
+        <Geometry x:Key="PlayTriangle">M0,0L9,5.5L0,11Z</Geometry>
+
+        <!-- The small words between the large facts. -->
+        <Style x:Key="FactNote" TargetType="Run">
+            <Setter Property="FontSize" Value="17" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{StaticResource MutedTextBrush}" />
         </Style>
 
         <Style x:Key="PanelLabel" TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
@@ -31,287 +38,183 @@
         </Style>
 
         <!-- Radio buttons drawn as the flat toggle chips. -->
-        <Style x:Key="ChipRadio" TargetType="RadioButton" BasedOn="{StaticResource {x:Type ToggleButton}}">
-            <Setter Property="Padding" Value="10,4" />
-            <Setter Property="Margin" Value="0,0,4,0" />
+        <Style x:Key="ChipRadio" TargetType="RadioButton" BasedOn="{StaticResource {x:Type ToggleButton}}" />
+
+        <!-- The record as a button: the picture is the whole face. -->
+        <Style x:Key="RecordButton" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <ContentPresenter x:Name="Face" />
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Face" Property="Opacity" Value="0.88" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Face" Property="Opacity" Value="0.5" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
-
-        <!-- A flat button whose content fills its width (list rows). -->
-        <ControlTemplate x:Key="RowButtonTemplate" TargetType="Button">
-            <Border x:Name="Chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                    BorderThickness="1" CornerRadius="5" Padding="{TemplateBinding Padding}">
-                <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center" />
-            </Border>
-            <ControlTemplate.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter TargetName="Chrome" Property="Background" Value="{StaticResource ControlHoverBrush}" />
-                    <Setter TargetName="Chrome" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
-                </Trigger>
-            </ControlTemplate.Triggers>
-        </ControlTemplate>
-
-        <Style x:Key="ShownWhilePreviewOff" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Style x:Key="ShownWhilePreviewOff" TargetType="Button" BasedOn="{StaticResource RecordButton}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsPreviewOn}" Value="True">
                     <Setter Property="Visibility" Value="Collapsed" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
+
+        <!-- The round play button at the start of a suggested loop. -->
+        <Style x:Key="RoundPlayButton" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+            <Setter Property="Background" Value="{StaticResource ControlBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid Width="30" Height="30">
+                            <Ellipse x:Name="Disc" Fill="{TemplateBinding Background}" Stroke="{TemplateBinding BorderBrush}" />
+                            <Path Data="{StaticResource PlayTriangle}" Fill="{TemplateBinding Foreground}"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center" Margin="2,0,0,0" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Disc" Property="Stroke" Value="{StaticResource AccentBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                    <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+                    <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                    <Setter Property="Foreground" Value="{StaticResource OnAccentBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- A suggested loop: a line under it, or a lit box when it is the selection. -->
+        <Style x:Key="LoopRow" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Row" Height="50" Padding="52,0,12,0" BorderThickness="0,0,0,1" Background="Transparent"
+                                BorderBrush="{StaticResource BorderBrush}">
+                            <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Row" Property="Background" Value="{StaticResource PanelBrush}" />
+                            </Trigger>
+                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                <Setter TargetName="Row" Property="Background" Value="{StaticResource SelectedBrush}" />
+                                <Setter TargetName="Row" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                                <Setter TargetName="Row" Property="BorderThickness" Value="1" />
+                                <Setter TargetName="Row" Property="Padding" Value="51,0,11,0" />
+                                <Setter TargetName="Row" Property="CornerRadius" Value="6" />
+                            </DataTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
-    <Grid Margin="20">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
-
-        <!-- Open / song name -->
-        <DockPanel Grid.Row="0">
-            <Button DockPanel.Dock="Left" Content="Open…" Click="OnOpenClick" IsEnabled="{Binding CanLoad}"
-                    ToolTip="Open an MP3, WAV, FLAC, M4A or AAC file (or drop one on the window)" />
-            <TextBlock Text="{Binding SongInfo}" Style="{StaticResource MutedText}" Margin="8,0,0,0"
-                       TextTrimming="CharacterEllipsis" />
-        </DockPanel>
+    <DockPanel>
+        <!-- Logo, song and the two window-wide buttons -->
+        <Border DockPanel.Dock="Top" Height="58" Padding="22,0" BorderThickness="0,0,0,1" BorderBrush="{StaticResource BorderBrush}">
+            <DockPanel>
+                <Image DockPanel.Dock="Left" Source="{StaticResource Logo}" Height="26" VerticalAlignment="Center"
+                       AutomationProperties.Name="Flipbox" />
+                <TextBlock DockPanel.Dock="Left" Text="BY&#160; SLIXK&#160; SOUND" AutomationProperties.Name="by Slixk Sound" Style="{StaticResource MutedText}" Margin="18,2,18,0"
+                           FontFamily="{StaticResource DisplayFont}" FontWeight="SemiBold" FontSize="13" />
+                <ToggleButton x:Name="EditToggle" DockPanel.Dock="Right" Content="Edit grid" VerticalAlignment="Center" Margin="12,0,0,0"
+                              Visibility="{Binding HasSession, Converter={StaticResource BoolToVisibility}}"
+                              ToolTip="Fix the tempo, meter or downbeat if the grid is off" />
+                <Button DockPanel.Dock="Right" Content="Open…" Click="OnOpenClick" IsEnabled="{Binding CanLoad}" Margin="0"
+                        VerticalAlignment="Center" ToolTip="Open an MP3, WAV, FLAC, M4A or AAC file (or drop one on the window)" />
+                <TextBlock Text="{Binding SongInfo}" Style="{StaticResource MutedText}" Margin="0,0,18,0" TextAlignment="Right"
+                           TextTrimming="CharacterEllipsis" ToolTip="{Binding SongInfo}" />
+            </DockPanel>
+        </Border>
 
         <!-- Progress while busy -->
-        <StackPanel Grid.Row="1" Margin="0,14,0,0"
+        <StackPanel DockPanel.Dock="Top" Margin="22,12"
                     Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}">
             <ProgressBar IsIndeterminate="True" />
             <TextBlock Text="{Binding ProgressText}" Style="{StaticResource MutedText}" Margin="0,6,0,0" />
         </StackPanel>
 
         <!-- Error banner -->
-        <Border Grid.Row="2" Margin="0,14,0,0" Padding="12,8" CornerRadius="6"
+        <Border DockPanel.Dock="Top" Margin="22,12" Padding="12,8" CornerRadius="6"
                 Background="{StaticResource ErrorBackBrush}"
                 Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}">
             <DockPanel>
-                <Button DockPanel.Dock="Right" Content="✕" Command="{Binding DismissErrorCommand}" Margin="8,0,0,0"
-                        Padding="8,2" MinWidth="0" ToolTip="Dismiss" />
+                <Button DockPanel.Dock="Right" Command="{Binding DismissErrorCommand}" Margin="8,0,0,0"
+                        Padding="9,8" MinWidth="0" ToolTip="Dismiss" AutomationProperties.Name="Dismiss">
+                    <Path Data="M0,0L9,9M9,0L0,9" Stroke="{StaticResource TextBrush}" StrokeThickness="1.5" />
+                </Button>
                 <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource ErrorTextBrush}"
                            TextWrapping="Wrap" VerticalAlignment="Center" />
             </DockPanel>
         </Border>
 
-        <!-- Grid header and edit panel -->
-        <StackPanel Grid.Row="3" Margin="0,18,0,0"
-                    Visibility="{Binding HasSession, Converter={StaticResource BoolToVisibility}}">
-            <DockPanel>
-                <ToggleButton x:Name="EditToggle" DockPanel.Dock="Right" Content="edit grid ▾" VerticalAlignment="Center"
-                              ToolTip="Fix the tempo, meter or downbeat if the grid is off" />
-                <TextBlock Text="{Binding HeaderText}" FontSize="24" FontWeight="SemiBold"
-                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-            </DockPanel>
-
-            <Border Margin="0,12,0,0" Padding="16,12" CornerRadius="8" BorderThickness="1"
-                    Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}"
-                    Visibility="{Binding IsChecked, ElementName=EditToggle, Converter={StaticResource BoolToVisibility}}">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-
-                    <TextBlock Grid.Row="0" Text="Tempo" Style="{StaticResource PanelLabel}" />
-                    <WrapPanel Grid.Row="0" Grid.Column="1">
-                        <TextBox Width="80" Text="{Binding BpmText, UpdateSourceTrigger=PropertyChanged}"
-                                 ToolTip="Type the tempo and press Enter">
-                            <TextBox.InputBindings>
-                                <KeyBinding Key="Enter" Command="{Binding ApplyBpmTextCommand}" />
-                            </TextBox.InputBindings>
-                        </TextBox>
-                        <TextBlock Text="BPM" Style="{StaticResource MutedText}" Margin="0,0,8,0" />
-                        <Button Content="Set" Command="{Binding ApplyBpmTextCommand}" Margin="0,0,18,0" />
-                        <Button Content="×2" Command="{Binding DoubleTempoCommand}" ToolTip="Double the tempo" />
-                        <Button Content="÷2" Command="{Binding HalveTempoCommand}" ToolTip="Halve the tempo" />
-                        <Button Content="3/4 ↔ 4/4" Command="{Binding ToggleMeterCommand}"
-                                ToolTip="Switch between 3 and 4 beats per bar" />
-                    </WrapPanel>
-
-                    <TextBlock Grid.Row="1" Text="Downbeat" Style="{StaticResource PanelLabel}" Margin="0,10,16,0" />
-                    <WrapPanel Grid.Row="1" Grid.Column="1" Margin="0,10,0,0">
-                        <Button CommandParameter="{StaticResource MinusTenMs}" Command="{Binding NudgeCommand}"
-                                Content="−10 ms" ToolTip="Move bar 1 10 ms earlier" />
-                        <Button CommandParameter="{StaticResource MinusOneMs}" Command="{Binding NudgeCommand}"
-                                Content="−1 ms" ToolTip="Move bar 1 1 ms earlier" />
-                        <Button CommandParameter="{StaticResource PlusOneMs}" Command="{Binding NudgeCommand}"
-                                Content="+1 ms" ToolTip="Move bar 1 1 ms later" />
-                        <Button CommandParameter="{StaticResource PlusTenMs}" Command="{Binding NudgeCommand}"
-                                Content="+10 ms" ToolTip="Move bar 1 10 ms later" Margin="0,0,18,0" />
-                        <Button CommandParameter="{StaticResource Earlier}" Command="{Binding ShiftHalfBeatCommand}"
-                                Content="−½ beat" ToolTip="The grid sits between the beats: move it half a beat earlier" />
-                        <Button CommandParameter="{StaticResource Later}" Command="{Binding ShiftHalfBeatCommand}"
-                                Content="+½ beat" ToolTip="The grid sits between the beats: move it half a beat later" />
-                    </WrapPanel>
-
-                    <TextBlock Grid.Row="2" Text="Trap range" Style="{StaticResource PanelLabel}" Margin="0,10,16,0" />
-                    <WrapPanel Grid.Row="2" Grid.Column="1" Margin="0,10,0,0">
-                        <TextBox Width="60" Text="{Binding TrapMinText, UpdateSourceTrigger=PropertyChanged}">
-                            <TextBox.InputBindings>
-                                <KeyBinding Key="Enter" Command="{Binding ApplyTrapRangeCommand}" />
-                            </TextBox.InputBindings>
-                        </TextBox>
-                        <TextBlock Text="to" Style="{StaticResource MutedText}" Margin="0,0,6,0" />
-                        <TextBox Width="60" Text="{Binding TrapMaxText, UpdateSourceTrigger=PropertyChanged}">
-                            <TextBox.InputBindings>
-                                <KeyBinding Key="Enter" Command="{Binding ApplyTrapRangeCommand}" />
-                            </TextBox.InputBindings>
-                        </TextBox>
-                        <TextBlock Text="BPM" Style="{StaticResource MutedText}" Margin="0,0,8,0" />
-                        <Button Content="Apply" Command="{Binding ApplyTrapRangeCommand}"
-                                ToolTip="Clean trap tempos are picked from this range (remembered)" />
-                    </WrapPanel>
-                </Grid>
-            </Border>
-        </StackPanel>
-
-        <!-- Drop zone -->
-        <Grid Grid.Row="4" Margin="0,18,0,0" Background="Transparent">
-            <Rectangle RadiusX="10" RadiusY="10" StrokeThickness="2" StrokeDashArray="4 3"
-                       Stroke="{StaticResource BorderBrush}" Style="{StaticResource ShownWithoutSong}" />
-            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Style="{StaticResource ShownWithoutSong}">
-                <TextBlock Text="Drop a song here" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center" />
-                <TextBlock Text="or click Open…  (MP3, WAV, FLAC, M4A, AAC)" Style="{StaticResource MutedText}"
-                           HorizontalAlignment="Center" Margin="0,6,0,0" />
-            </StackPanel>
-
-            <!-- Loop workspace -->
-            <Grid Visibility="{Binding HasSession, Converter={StaticResource BoolToVisibility}}">
+        <!-- Saving -->
+        <Border DockPanel.Dock="Bottom" Padding="22,14" BorderThickness="0,1,0,0" BorderBrush="{StaticResource BorderBrush}"
+                Background="{StaticResource PanelBrush}"
+                Visibility="{Binding HasSession, Converter={StaticResource BoolToVisibility}}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <!-- Clean tempos and stretch target -->
-                <WrapPanel Grid.Row="0">
-                    <TextBlock Text="Clean trap tempos" Style="{StaticResource PanelLabel}" Margin="0,0,10,0" />
-                    <ItemsControl ItemsSource="{Binding CleanTempoRows}" AutomationProperties.Name="Clean trap tempos">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <StackPanel Orientation="Horizontal" />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Button Content="{Binding Text}" ToolTip="{Binding ToolTip}" Padding="10,4" Margin="0,0,4,0"
-                                        CommandParameter="{Binding Tempo}"
-                                        Command="{Binding DataContext.ChooseCleanCommand, RelativeSource={RelativeSource AncestorType=Window}}">
-                                    <Button.Style>
-                                        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsChosen}" Value="True">
-                                                    <Setter Property="Background" Value="{StaticResource AccentDimBrush}" />
-                                                    <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding Tempo.InRange}" Value="False">
-                                                    <Setter Property="Foreground" Value="{StaticResource MutedTextBrush}" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Button.Style>
-                                </Button>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <TextBlock Text="Stretch to" Style="{StaticResource MutedText}" Margin="18,0,8,0" />
-                    <TextBox x:Name="StretchBox" Width="70" AutomationProperties.Name="Stretch to"
-                             Text="{Binding StretchTargetText, UpdateSourceTrigger=PropertyChanged}"
-                             LostKeyboardFocus="OnStretchBoxLostFocus"
-                             ToolTip="Any tempo: the loop is time-stretched (pitch kept). Press Enter to apply.">
-                        <TextBox.InputBindings>
-                            <KeyBinding Key="Enter" Command="{Binding ApplyStretchTargetCommand}" />
-                        </TextBox.InputBindings>
-                    </TextBox>
-                    <TextBlock Text="BPM" Style="{StaticResource MutedText}" Margin="0,0,8,0" />
-                    <TextBlock Text="{Binding StretchWarning}" Foreground="#FFC870" VerticalAlignment="Center"
-                               AutomationProperties.Name="Stretch warning"
-                               ToolTip="Stretching this far changes the sound noticeably" />
-                </WrapPanel>
+                <StackPanel Grid.Row="1" Orientation="Horizontal" MinHeight="54">
+                    <Button Content="Save loop" Command="{Binding SaveLoopCommand}" AutomationProperties.Name="Save loop"
+                            Style="{StaticResource AccentButton}" VerticalAlignment="Center" Margin="0,0,20,0"
+                            ToolTip="Save the selection as a WAV file, exactly as it plays" />
+                    <TextBlock Text="Save chops" Style="{StaticResource MutedText}" Margin="0,0,10,0" />
+                    <Button Content="Beats" CommandParameter="{x:Static export:ChopMode.Beat}" VerticalAlignment="Center"
+                            Command="{Binding SaveChopsCommand}" AutomationProperties.Name="Save chops (beat)"
+                            ToolTip="One sample per beat" />
+                    <Button Content="Bars" CommandParameter="{x:Static export:ChopMode.Bar}" VerticalAlignment="Center"
+                            Command="{Binding SaveChopsCommand}" AutomationProperties.Name="Save chops (bar)"
+                            ToolTip="One sample per bar" />
+                    <Button Content="Hits" CommandParameter="{x:Static export:ChopMode.Transient}" VerticalAlignment="Center"
+                            Command="{Binding SaveChopsCommand}" AutomationProperties.Name="Save chops (transient)"
+                            ToolTip="One sample per hit (cut at the transients)" Margin="0,0,20,0" />
+                </StackPanel>
 
-                <!-- Waveform -->
-                <Border Grid.Row="1" Margin="0,12,0,0" CornerRadius="6" BorderThickness="1"
-                        BorderBrush="{StaticResource BorderBrush}" ClipToBounds="True">
-                    <controls:WaveformView x:Name="Waveform" Height="150" AutomationProperties.Name="Waveform"
-                                           Peaks="{Binding Peaks}" Snapshot="{Binding Snapshot}" Selection="{Binding Selection}"
-                                           RangeSelected="OnWaveformRangeSelected" DownbeatTapped="OnWaveformDownbeatTapped"
-                                           ToolTip="Drag to select bars · Alt+click to put a downbeat there · shaded: off the song's tempo" />
-                </Border>
-
-                <!-- Selection -->
-                <DockPanel Grid.Row="2" Margin="0,8,0,0">
-                    <Button DockPanel.Dock="Right" Content="re-detect for selection" Margin="0"
-                            Command="{Binding RedetectSelectionCommand}"
-                            ToolTip="Find the tempo, meter and downbeat of just the selected bars (for sections with their own tempo)" />
-                    <TextBlock Text="{Binding SelectionText}" Style="{StaticResource MutedText}" TextTrimming="CharacterEllipsis"
-                               AutomationProperties.Name="Selection" />
-                </DockPanel>
-
-                <!-- Preview and loop settings -->
-                <WrapPanel Grid.Row="3" Margin="0,10,0,0">
-                    <Button Content="▶ Play" Command="{Binding PlayPreviewCommand}" AutomationProperties.Name="Play"
-                            Style="{StaticResource ShownWhilePreviewOff}" MinWidth="86"
-                            ToolTip="Loop the selection (it keeps up with your changes while it plays)" />
-                    <Button Content="■ Stop" Command="{Binding StopPreviewCommand}" AutomationProperties.Name="Stop" MinWidth="86"
-                            Visibility="{Binding IsPreviewOn, Converter={StaticResource BoolToVisibility}}" />
-                    <ToggleButton Content="click" IsChecked="{Binding ClickOn}" Margin="0,0,18,0"
-                                  ToolTip="Metronome on the beats at the loop's FL tempo, to check the grid" />
-                    <RadioButton Content="Clean" IsChecked="{Binding UseClean}" GroupName="Mode" Style="{StaticResource ChipRadio}"
-                                 ToolTip="Audio untouched, cut at a tempo it already fits" />
-                    <RadioButton Content="Stretched" IsChecked="{Binding UseStretch}" GroupName="Mode" Style="{StaticResource ChipRadio}"
-                                 Margin="0,0,18,0" ToolTip="Time-stretched to the Stretch to tempo, pitch kept" />
-                    <TextBlock Text="Pitch" Style="{StaticResource MutedText}" Margin="0,0,8,0" />
-                    <Button Content="−" Command="{Binding PitchDownCommand}" MinWidth="30" Padding="8,4" Margin="0,0,4,0"
-                            ToolTip="Down a semitone" />
-                    <TextBlock Text="{Binding PitchText}" MinWidth="40" TextAlignment="Center" VerticalAlignment="Center"
-                               AutomationProperties.Name="Pitch" />
-                    <Button Content="+" Command="{Binding PitchUpCommand}" MinWidth="30" Padding="8,4" Margin="4,0,12,0"
-                            ToolTip="Up a semitone" />
-                    <TextBlock Text="rendering…" Style="{StaticResource MutedText}"
-                               Visibility="{Binding IsRendering, Converter={StaticResource BoolToVisibility}}" />
-                </WrapPanel>
-
-                <!-- Save -->
-                <DockPanel Grid.Row="4" Margin="0,10,0,0">
-                    <WrapPanel DockPanel.Dock="Left">
-                        <Button Content="Save loop" Command="{Binding SaveLoopCommand}" AutomationProperties.Name="Save loop"
-                                Margin="0,0,18,0" ToolTip="Save the selection as a WAV file, exactly as it plays" />
-                        <TextBlock Text="Save chops" Style="{StaticResource MutedText}" Margin="0,0,8,0" />
-                        <Button Content="beats" CommandParameter="{x:Static export:ChopMode.Beat}"
-                                Command="{Binding SaveChopsCommand}" AutomationProperties.Name="Save chops (beat)"
-                                ToolTip="One sample per beat" />
-                        <Button Content="bars" CommandParameter="{x:Static export:ChopMode.Bar}"
-                                Command="{Binding SaveChopsCommand}" AutomationProperties.Name="Save chops (bar)"
-                                ToolTip="One sample per bar" />
-                        <Button Content="hits" CommandParameter="{x:Static export:ChopMode.Transient}"
-                                Command="{Binding SaveChopsCommand}" AutomationProperties.Name="Save chops (transient)"
-                                ToolTip="One sample per hit (cut at the transients)" Margin="0,0,18,0" />
-                    </WrapPanel>
-                    <Button DockPanel.Dock="Right" Content="Change…" Click="OnChooseOutputFolderClick" Margin="0"
-                            AutomationProperties.Name="Change output folder" ToolTip="Choose where loops are saved (remembered)" />
-                    <TextBlock Text="{Binding OutputRoot, StringFormat='Saves to {0}'}" Style="{StaticResource MutedText}"
-                               TextTrimming="CharacterEllipsis" Margin="0,0,8,0" ToolTip="{Binding OutputRoot}"
-                               AutomationProperties.Name="Output folder" />
-                </DockPanel>
-
-                <!-- Saved files: drag a tile into FL Studio's playlist or channel rack -->
-                <ItemsControl Grid.Row="5" Margin="0,10,0,0" ItemsSource="{Binding Tiles}"
-                              AutomationProperties.Name="Saved files">
+                <!-- Saved files: drag a tile into FL Studio's playlist or channel rack. In a narrow window they get a row
+                     of their own above the buttons. -->
+                <ItemsControl ItemsSource="{Binding Tiles}" AutomationProperties.Name="Saved files" Focusable="False">
                     <ItemsControl.Style>
                         <Style TargetType="ItemsControl">
+                            <Setter Property="Grid.Row" Value="1" />
+                            <Setter Property="Grid.Column" Value="1" />
+                            <Setter Property="VerticalAlignment" Value="Center" />
                             <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsNarrow, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                    <Setter Property="Grid.Row" Value="0" />
+                                    <Setter Property="Grid.Column" Value="0" />
+                                    <Setter Property="Grid.ColumnSpan" Value="3" />
+                                    <Setter Property="Margin" Value="0,0,0,10" />
+                                </DataTrigger>
                                 <DataTrigger Binding="{Binding Tiles.Count}" Value="0">
                                     <Setter Property="Visibility" Value="Collapsed" />
                                 </DataTrigger>
@@ -324,7 +227,7 @@
                     </ItemsControl.Style>
                     <ItemsControl.Template>
                         <ControlTemplate TargetType="ItemsControl">
-                            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Focusable="False">
                                 <ItemsPresenter />
                             </ScrollViewer>
                         </ControlTemplate>
@@ -336,68 +239,386 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource AccentDimBrush}"
-                                    BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,0,6,4" Cursor="SizeAll"
+                            <Border Background="{StaticResource WindowBrush}" BorderBrush="{StaticResource AccentBrush}"
+                                    BorderThickness="1" CornerRadius="7" Padding="13,7" Margin="0,0,8,0" Cursor="SizeAll"
                                     MaxWidth="320" ToolTip="{Binding Paths[0]}"
                                     MouseLeftButtonDown="OnTileMouseDown" MouseLeftButtonUp="OnTileMouseUp"
                                     MouseMove="OnTileMouseMove">
-                                <StackPanel>
-                                    <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="drag into FL Studio" Style="{StaticResource MutedText}" FontSize="12" />
-                                </StackPanel>
+                                <DockPanel>
+                                    <Image DockPanel.Dock="Left" Source="{StaticResource Grip}" Width="9" Height="15" Margin="0,0,11,0" />
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="Drag into FL Studio" Style="{StaticResource MutedText}" FontSize="13" />
+                                    </StackPanel>
+                                </DockPanel>
                             </Border>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
 
-                <TextBlock Grid.Row="6" Text="Suggested loops" FontWeight="SemiBold" Margin="0,16,0,6" />
+                <StackPanel Grid.Row="1" Grid.Column="2" VerticalAlignment="Center" Margin="12,0,0,0" MaxWidth="210">
+                    <TextBlock Text="{Binding OutputRoot}" Style="{StaticResource MutedText}" FontSize="14" TextAlignment="Right"
+                               TextTrimming="CharacterEllipsis" ToolTip="{Binding OutputRoot, StringFormat='Saves to {0}'}"
+                               AutomationProperties.Name="Output folder" />
+                    <Button Content="Change…" Click="OnChooseOutputFolderClick" Style="{StaticResource LinkButton}" FontSize="14"
+                            HorizontalAlignment="Right" AutomationProperties.Name="Change output folder"
+                            ToolTip="Choose where loops are saved (remembered)" />
+                </StackPanel>
+            </Grid>
+        </Border>
 
-                <!-- Suggestions -->
-                <ScrollViewer Grid.Row="7" VerticalScrollBarVisibility="Auto">
-                    <ItemsControl ItemsSource="{Binding SuggestionRows}" Grid.IsSharedSizeScope="True"
-                                  AutomationProperties.Name="Suggested loops">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <DockPanel Margin="0,0,0,4">
-                                    <Button DockPanel.Dock="Left" Content="▶" Padding="10,4" MinWidth="0"
-                                            ToolTip="Select and play"
-                                            CommandParameter="{Binding Suggestion}"
-                                            Command="{Binding DataContext.PlaySuggestionCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
-                                    <Button Template="{StaticResource RowButtonTemplate}" Padding="10,4" Margin="0"
-                                            ToolTip="Select"
-                                            CommandParameter="{Binding Suggestion}"
-                                            Command="{Binding DataContext.PickSuggestionCommand, RelativeSource={RelativeSource AncestorType=Window}}">
-                                        <Button.Style>
-                                            <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Grid>
+            <!-- Before a song is open -->
+            <Border Background="{StaticResource DeckBrush}">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding HasSession}" Value="False">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <Grid MaxWidth="640" MaxHeight="470" Margin="22">
+                    <Rectangle RadiusX="18" RadiusY="18" StrokeThickness="2" StrokeDashArray="3.5 2.5" Stroke="#2B5D78" />
+                    <Viewbox StretchDirection="DownOnly" Margin="24">
+                        <StackPanel>
+                            <controls:RecordView Glyph="Drop" Width="222" Height="222" HorizontalAlignment="Center" />
+                            <TextBlock Text="Drop a song on the record" FontFamily="{StaticResource DisplayFont}" FontWeight="Bold"
+                                       FontSize="36" HorizontalAlignment="Center" Margin="0,24,0,0" />
+                            <TextBlock Text="or click Open… (MP3, WAV, FLAC, M4A, AAC)" Style="{StaticResource MutedText}"
+                                       FontSize="16" HorizontalAlignment="Center" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Viewbox>
+                </Grid>
+            </Border>
+
+            <!-- The song. The list at the end scrolls by itself; in a short window the whole page scrolls. -->
+            <ScrollViewer x:Name="Page" VerticalScrollBarVisibility="Auto" Focusable="False"
+                          Visibility="{Binding HasSession, Converter={StaticResource BoolToVisibility}}">
+                <controls:PagePanel Viewport="{Binding ViewportHeight, ElementName=Page}" MinLastHeight="220">
+
+                    <!-- Record, facts and waveform -->
+                    <Border Background="{StaticResource DeckBrush}" Padding="22,18">
+                        <DockPanel>
+                            <Grid DockPanel.Dock="Left" VerticalAlignment="Center">
+                                <Grid.Style>
+                                    <Style TargetType="Grid">
+                                        <Setter Property="Width" Value="222" />
+                                        <Setter Property="Height" Value="222" />
+                                        <Setter Property="Margin" Value="0,0,24,0" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsNarrow, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                                <Setter Property="Width" Value="150" />
+                                                <Setter Property="Height" Value="150" />
+                                                <Setter Property="Margin" Value="0,0,18,0" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Grid.Style>
+                                <Button Command="{Binding PlayPreviewCommand}" AutomationProperties.Name="Play"
+                                        Style="{StaticResource ShownWhilePreviewOff}"
+                                        ToolTip="Loop the selection (it keeps up with your changes while it plays)">
+                                    <controls:RecordView Glyph="Play" />
+                                </Button>
+                                <Button Command="{Binding StopPreviewCommand}" AutomationProperties.Name="Stop" ToolTip="Stop"
+                                        Style="{StaticResource RecordButton}"
+                                        Visibility="{Binding IsPreviewOn, Converter={StaticResource BoolToVisibility}}">
+                                    <controls:RecordView x:Name="PlayingRecord" Glyph="Stop" />
+                                </Button>
+                            </Grid>
+
+                            <Grid VerticalAlignment="Center">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <TextBlock FontFamily="{StaticResource DisplayFont}" FontWeight="Bold"
+                                           AutomationProperties.Name="{Binding HeaderText}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="FontSize" Value="38" />
+                                            <Setter Property="LineHeight" Value="42" />
+                                            <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsNarrow, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                                    <Setter Property="FontSize" Value="28" />
+                                                    <Setter Property="LineHeight" Value="32" />
+                                                    <Setter Property="Grid.ColumnSpan" Value="2" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                    <Run Text="{Binding Facts.Bpm, Mode=OneWay}" /><Run Text=" BPM" Style="{StaticResource FactNote}" /><Run
+                                        Text="   " /><Run Text="{Binding Facts.Meter, Mode=OneWay}" /><Run
+                                        Text="   " /><Run Text="{Binding Facts.Key, Mode=OneWay}" /><Run
+                                        Text="{Binding Facts.KeyNote, Mode=OneWay, StringFormat=' {0}'}" Style="{StaticResource FactNote}" /><Run>
+                                        <Run.Style>
+                                            <Style TargetType="Run" BasedOn="{StaticResource FactNote}">
+                                                <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
                                                 <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                                                        <Setter Property="Background" Value="{StaticResource AccentDimBrush}" />
-                                                        <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                                                    <DataTrigger Binding="{Binding Facts.CheckGrid}" Value="True">
+                                                        <Setter Property="Text" Value="   check the grid" />
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
-                                        </Button.Style>
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition SharedSizeGroup="Label" />
-                                                <ColumnDefinition SharedSizeGroup="Bars" />
-                                                <ColumnDefinition SharedSizeGroup="Time" />
-                                                <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Grid.Column="0" Text="{Binding LabelText}" Margin="0,0,24,0" />
-                                            <TextBlock Grid.Column="1" Text="{Binding BarsText}" Margin="0,0,24,0"
-                                                       Foreground="{StaticResource MutedTextBrush}" />
-                                            <TextBlock Grid.Column="2" Text="{Binding TimeText}" Margin="0,0,24,0" />
-                                            <TextBlock Grid.Column="3" Text="{Binding Stars}" Foreground="#FFC870"
-                                                       ToolTip="{Binding SeamToolTip}" />
-                                        </Grid>
-                                    </Button>
+                                        </Run.Style>
+                                    </Run>
+                                </TextBlock>
+
+                                <TextBlock Text="{Binding SelectionText}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                                           ToolTip="{Binding SelectionText}" AutomationProperties.Name="Selection">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Grid.Column" Value="1" />
+                                            <Setter Property="Margin" Value="24,0,0,3" />
+                                            <Setter Property="MaxHeight" Value="40" />
+                                            <Setter Property="VerticalAlignment" Value="Bottom" />
+                                            <Setter Property="TextAlignment" Value="Right" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsNarrow, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                                    <Setter Property="Grid.Row" Value="1" />
+                                                    <Setter Property="Grid.Column" Value="0" />
+                                                    <Setter Property="Grid.ColumnSpan" Value="2" />
+                                                    <Setter Property="Margin" Value="0,2,0,0" />
+                                                    <Setter Property="TextAlignment" Value="Left" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+
+                                <controls:WaveformView x:Name="Waveform" Grid.Row="2" Grid.ColumnSpan="2" AutomationProperties.Name="Waveform"
+                                                       Peaks="{Binding Peaks}" Snapshot="{Binding Snapshot}" Selection="{Binding Selection}"
+                                                       ShowGrid="{Binding IsChecked, ElementName=EditToggle}"
+                                                       RangeSelected="OnWaveformRangeSelected" DownbeatTapped="OnWaveformDownbeatTapped"
+                                                       ToolTip="Drag to select bars · Alt+click to put a downbeat there">
+                                    <controls:WaveformView.Style>
+                                        <Style TargetType="controls:WaveformView">
+                                            <Setter Property="Height" Value="132" />
+                                            <Setter Property="Margin" Value="0,16,0,6" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsNarrow, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                                    <Setter Property="Height" Value="98" />
+                                                    <Setter Property="Margin" Value="0,10,0,6" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </controls:WaveformView.Style>
+                                </controls:WaveformView>
+
+                                <DockPanel Grid.Row="3" Grid.ColumnSpan="2" TextBlock.FontSize="14">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
+                                                Visibility="{Binding Facts.HasOffTempoParts, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
+                                        <Rectangle Width="14" Height="4" RadiusX="2" RadiusY="2" Fill="{StaticResource WarningBrush}" Margin="0,2,7,0" />
+                                        <TextBlock Text="off the song’s tempo" Style="{StaticResource MutedText}" />
+                                    </StackPanel>
+                                    <TextBlock Text="Drag to pick bars." Style="{StaticResource MutedText}" Margin="0,0,6,0" />
+                                    <Button Content="Re-detect tempo here" Style="{StaticResource LinkButton}" HorizontalAlignment="Left"
+                                            Command="{Binding RedetectSelectionCommand}" FontSize="14"
+                                            ToolTip="Find the tempo, meter and downbeat of just the selected bars (for sections with their own tempo)" />
                                 </DockPanel>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </ScrollViewer>
-            </Grid>
+                            </Grid>
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Edit grid: right under the waveform, so the bar lines stay in sight -->
+                    <Border Padding="22,16" BorderThickness="0,2" Background="{StaticResource EditPanelBrush}" BorderBrush="{StaticResource AccentBrush}"
+                            Visibility="{Binding IsChecked, ElementName=EditToggle, Converter={StaticResource BoolToVisibility}}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" MinWidth="102" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <TextBlock Grid.Row="0" Text="Tempo" Style="{StaticResource PanelLabel}" />
+                            <WrapPanel Grid.Row="0" Grid.Column="1">
+                                <TextBox Width="80" Text="{Binding BpmText, UpdateSourceTrigger=PropertyChanged}"
+                                         ToolTip="Type the tempo and press Enter">
+                                    <TextBox.InputBindings>
+                                        <KeyBinding Key="Enter" Command="{Binding ApplyBpmTextCommand}" />
+                                    </TextBox.InputBindings>
+                                </TextBox>
+                                <TextBlock Text="BPM" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <Button Content="Set" Command="{Binding ApplyBpmTextCommand}" Margin="0,0,18,0" />
+                                <Button Content="×2" Command="{Binding DoubleTempoCommand}" ToolTip="Double the tempo" />
+                                <Button Content="÷2" Command="{Binding HalveTempoCommand}" ToolTip="Halve the tempo" />
+                                <Button Content="3/4 ↔ 4/4" Command="{Binding ToggleMeterCommand}"
+                                        ToolTip="Switch between 3 and 4 beats per bar" />
+                            </WrapPanel>
+
+                            <TextBlock Grid.Row="1" Text="Downbeat" Style="{StaticResource PanelLabel}" Margin="0,12,16,0" />
+                            <WrapPanel Grid.Row="1" Grid.Column="1" Margin="0,12,0,0">
+                                <Button CommandParameter="{StaticResource MinusTenMs}" Command="{Binding NudgeCommand}"
+                                        Content="−10 ms" ToolTip="Move bar 1 10 ms earlier" />
+                                <Button CommandParameter="{StaticResource MinusOneMs}" Command="{Binding NudgeCommand}"
+                                        Content="−1 ms" ToolTip="Move bar 1 1 ms earlier" />
+                                <Button CommandParameter="{StaticResource PlusOneMs}" Command="{Binding NudgeCommand}"
+                                        Content="+1 ms" ToolTip="Move bar 1 1 ms later" />
+                                <Button CommandParameter="{StaticResource PlusTenMs}" Command="{Binding NudgeCommand}"
+                                        Content="+10 ms" ToolTip="Move bar 1 10 ms later" Margin="0,0,18,0" />
+                                <Button CommandParameter="{StaticResource Earlier}" Command="{Binding ShiftHalfBeatCommand}"
+                                        Content="−½ beat" ToolTip="The grid sits between the beats: move it half a beat earlier" />
+                                <Button CommandParameter="{StaticResource Later}" Command="{Binding ShiftHalfBeatCommand}"
+                                        Content="+½ beat" ToolTip="The grid sits between the beats: move it half a beat later" />
+                            </WrapPanel>
+
+                            <TextBlock Grid.Row="2" Text="Trap range" Style="{StaticResource PanelLabel}" Margin="0,12,16,0" />
+                            <WrapPanel Grid.Row="2" Grid.Column="1" Margin="0,12,0,0">
+                                <TextBox Width="60" Text="{Binding TrapMinText, UpdateSourceTrigger=PropertyChanged}">
+                                    <TextBox.InputBindings>
+                                        <KeyBinding Key="Enter" Command="{Binding ApplyTrapRangeCommand}" />
+                                    </TextBox.InputBindings>
+                                </TextBox>
+                                <TextBlock Text="to" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                <TextBox Width="60" Text="{Binding TrapMaxText, UpdateSourceTrigger=PropertyChanged}">
+                                    <TextBox.InputBindings>
+                                        <KeyBinding Key="Enter" Command="{Binding ApplyTrapRangeCommand}" />
+                                    </TextBox.InputBindings>
+                                </TextBox>
+                                <TextBlock Text="BPM" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <Button Content="Apply" Command="{Binding ApplyTrapRangeCommand}"
+                                        ToolTip="Clean trap tempos are picked from this range (remembered)" />
+                            </WrapPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- Tempo, pitch and click -->
+                    <Border Padding="22,10" BorderThickness="0,1" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}">
+                        <DockPanel>
+                            <ToggleButton DockPanel.Dock="Right" Content="Click" IsChecked="{Binding ClickOn}" VerticalAlignment="Center"
+                                          ToolTip="Metronome on the beats at the loop's FL tempo, to check the grid" />
+                            <TextBlock DockPanel.Dock="Right" Text="Rendering…" Style="{StaticResource MutedText}" Margin="12,0"
+                                       Visibility="{Binding IsRendering, Converter={StaticResource BoolToVisibility}}" />
+                            <WrapPanel VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" Margin="0,3,18,3">
+                                    <TextBlock Text="Clean" Style="{StaticResource MutedText}" Margin="0,0,10,0" />
+                                    <ItemsControl ItemsSource="{Binding CleanTempoRows}" AutomationProperties.Name="Clean trap tempos"
+                                                  Focusable="False">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <StackPanel Orientation="Horizontal" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button Content="{Binding Text}" ToolTip="{Binding ToolTip}"
+                                                        CommandParameter="{Binding Tempo}"
+                                                        Command="{Binding DataContext.ChooseCleanCommand, RelativeSource={RelativeSource AncestorType=Window}}">
+                                                    <Button.Style>
+                                                        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding Tempo.InRange}" Value="False">
+                                                                    <Setter Property="Foreground" Value="{StaticResource MutedTextBrush}" />
+                                                                </DataTrigger>
+                                                                <MultiDataTrigger>
+                                                                    <MultiDataTrigger.Conditions>
+                                                                        <Condition Binding="{Binding IsChosen}" Value="True" />
+                                                                        <Condition Binding="{Binding DataContext.UseClean, RelativeSource={RelativeSource AncestorType=Window}}" Value="True" />
+                                                                    </MultiDataTrigger.Conditions>
+                                                                    <Setter Property="Background" Value="{StaticResource SelectedBrush}" />
+                                                                    <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                                                                    <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+                                                                </MultiDataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Button.Style>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,3,18,3">
+                                    <RadioButton Content="Stretch to" IsChecked="{Binding UseStretch}" Style="{StaticResource ChipRadio}" Margin="0,0,6,0"
+                                                 AutomationProperties.Name="Use the stretched loop"
+                                                 ToolTip="Time-stretch the loop to this tempo, pitch kept. Click a clean tempo to go back." />
+                                    <TextBox x:Name="StretchBox" Width="62" AutomationProperties.Name="Stretch to" TextAlignment="Center"
+                                             Text="{Binding StretchTargetText, UpdateSourceTrigger=PropertyChanged}"
+                                             LostKeyboardFocus="OnStretchBoxLostFocus"
+                                             ToolTip="Any tempo in BPM. Press Enter to apply.">
+                                        <TextBox.InputBindings>
+                                            <KeyBinding Key="Enter" Command="{Binding ApplyStretchTargetCommand}" />
+                                        </TextBox.InputBindings>
+                                    </TextBox>
+                                    <TextBlock Text="{Binding StretchWarning}" Foreground="{StaticResource WarningBrush}" VerticalAlignment="Center"
+                                               FontWeight="SemiBold" AutomationProperties.Name="Stretch warning"
+                                               ToolTip="Stretching this far changes the sound noticeably" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,3,0,3">
+                                    <TextBlock Text="Pitch" Style="{StaticResource MutedText}" Margin="0,0,10,0" />
+                                    <Button Content="−" Command="{Binding PitchDownCommand}" Margin="0" ToolTip="Down a semitone"
+                                            AutomationProperties.Name="Pitch down" />
+                                    <TextBlock Text="{Binding PitchText}" MinWidth="54" TextAlignment="Center" VerticalAlignment="Center"
+                                               FontWeight="SemiBold" AutomationProperties.Name="Pitch" />
+                                    <Button Content="+" Command="{Binding PitchUpCommand}" Margin="0" ToolTip="Up a semitone"
+                                            AutomationProperties.Name="Pitch up" />
+                                </StackPanel>
+                            </WrapPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Suggested loops -->
+                    <DockPanel Margin="22,16,22,8">
+                        <TextBlock DockPanel.Dock="Top" Text="Suggested loops" FontFamily="{StaticResource DisplayFont}" FontWeight="Bold"
+                                   FontSize="21" Margin="0,0,0,10" />
+                        <ScrollViewer x:Name="LoopList" Margin="-3,0" VerticalScrollBarVisibility="Auto" Focusable="False" PreviewMouseWheel="OnListMouseWheel">
+                            <ItemsControl ItemsSource="{Binding SuggestionRows}" AutomationProperties.Name="Suggested loops" Focusable="False"
+                                          Margin="3">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid>
+                                            <Button Style="{StaticResource LoopRow}" ToolTip="Select" CommandParameter="{Binding Suggestion}"
+                                                    Command="{Binding DataContext.PickSuggestionCommand, RelativeSource={RelativeSource AncestorType=Window}}">
+                                                <AutomationProperties.Name>
+                                                    <MultiBinding StringFormat="Select {0}, {1}, {2}">
+                                                        <Binding Path="LabelText" />
+                                                        <Binding Path="BarsText" />
+                                                        <Binding Path="TimeText" />
+                                                    </MultiBinding>
+                                                </AutomationProperties.Name>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="112" />
+                                                        <ColumnDefinition Width="82" />
+                                                        <ColumnDefinition Width="122" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding LabelText}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding BarsText}" Style="{StaticResource MutedText}" />
+                                                    <TextBlock Grid.Column="2" Text="{Binding TimeText}" Style="{StaticResource MutedText}" />
+                                                    <controls:StarRating Grid.Column="3" Value="{Binding Suggestion.Stars}" ToolTip="{Binding SeamToolTip}"
+                                                                         AutomationProperties.Name="{Binding Stars}" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="4" Text="weak seam" Style="{StaticResource MutedText}" Margin="12,0,0,0"
+                                                               ToolTip="{Binding SeamToolTip}"
+                                                               Visibility="{Binding Suggestion.WeakSeam, Converter={StaticResource BoolToVisibility}}" />
+                                                </Grid>
+                                            </Button>
+                                            <Button Style="{StaticResource RoundPlayButton}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0,0,0"
+                                                    ToolTip="Select and play" AutomationProperties.Name="Select and play"
+                                                    CommandParameter="{Binding Suggestion}"
+                                                    Command="{Binding DataContext.PlaySuggestionCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </DockPanel>
+                </controls:PagePanel>
+            </ScrollViewer>
         </Grid>
-    </Grid>
+    </DockPanel>
 </Window>

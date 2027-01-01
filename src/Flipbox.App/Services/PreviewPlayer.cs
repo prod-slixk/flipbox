@@ -25,6 +25,9 @@ public interface ILoopPlayer : IDisposable
     /// <summary>Stops playback and closes the audio device. Safe to call when nothing plays.</summary>
     void Stop();
 
+    /// <summary>How far through the loop playback is, 0 to 1; 0 when nothing plays.</summary>
+    double Progress { get; }
+
     /// <summary>Playback stopped on its own (e.g. the audio device was unplugged); the device is already closed.
     /// May be raised on any thread. Not raised by <see cref="Stop"/>, <see cref="Play"/> or Dispose.</summary>
     event EventHandler<Exception>? Failed;
@@ -47,6 +50,8 @@ public sealed class PreviewPlayer : ILoopPlayer
 
     private readonly object _lock = new();
     private WaveOutEvent? _out;
+    /// <summary>Length of the loop <see cref="_out"/> plays, in frames.</summary>
+    private int _loopFrames;
     private bool _disposed;
 
     public event EventHandler<Exception>? Failed;
@@ -77,8 +82,27 @@ public sealed class PreviewPlayer : ILoopPlayer
                 throw;
             }
             _out = output;
+            _loopFrames = mix.Interleaved.Length / 2;
         }
     }
+
+    public double Progress
+    {
+        get
+        {
+            lock (_lock)
+            {
+                if (_out is null) return 0;
+                try { return ProgressAt(_out.GetPosition(), _out.OutputWaveFormat.BlockAlign, _loopFrames); }
+                catch (NAudio.MmException) { return 0; } // the device just went away; PlaybackStopped reports it
+            }
+        }
+    }
+
+    /// <summary>Where in a repeating loop of <paramref name="loopFrames"/> frames the device is after playing
+    /// <paramref name="bytesPlayed"/> bytes, 0 to 1.</summary>
+    public static double ProgressAt(long bytesPlayed, int bytesPerFrame, int loopFrames) =>
+        loopFrames > 0 && bytesPerFrame > 0 ? bytesPlayed / bytesPerFrame % loopFrames / (double)loopFrames : 0;
 
     /// <summary>
     /// NAudio reports device errors (e.g. headphones unplugged) only through PlaybackStopped. A stop of the current

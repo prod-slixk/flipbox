@@ -59,6 +59,14 @@ public sealed class MainViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task Load_SetsTheFactsLine()
+    {
+        var vm = await Loaded(95, 3);
+        Assert.Equal("95", vm.Facts!.Bpm);
+        Assert.Equal("3/4", vm.Facts.Meter);
+    }
+
+    [Fact]
     public async Task Load_FractionalTempo_ShowsOneDecimal()
     {
         var vm = NewVm();

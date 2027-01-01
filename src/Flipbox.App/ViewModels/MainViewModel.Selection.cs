@@ -140,7 +140,7 @@ public partial class MainViewModel
         PlayPreview();
     }
 
-    /// <summary>"Re-detect for selection": re-detects tempo, meter and downbeat over the selection's time
+    /// <summary>"Re-detect tempo here": re-detects tempo, meter and downbeat over the selection's time
     /// range and snaps the selection to that local grid.</summary>
     [RelayCommand(CanExecute = nameof(CanRedetect))]
     private void RedetectSelection()
