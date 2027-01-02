@@ -114,8 +114,66 @@ public sealed class ExportTests : IDisposable
         Assert.Equal(Enumerable.Range(1, 12).Select(i => $"{i:00}.wav"), tile.Paths.Select(Path.GetFileName));
         Assert.All(tile.Paths, p => Assert.True(File.Exists(p)));
         var folder = Path.GetFileName(Path.GetDirectoryName(tile.Paths[0]))!;
-        Assert.Matches(@" - custom chops \(beat\) from 0m[0-9]{2}s$", folder);
-        Assert.Equal(FileNamer.ChopFolderName(vm.Session.SongName, LoopLabel.Custom, ChopMode.Beat, g.BarStartSec(5)), folder);
+        Assert.Matches(@" - custom chops \(beat\) 146bpm from 0m[0-9]{2}s \[clean\]$", folder);
+        Assert.Equal(FileNamer.ChopFolderName(vm.Session.SongName, LoopLabel.Custom, ChopMode.Beat,
+            vm.ChosenClean!.Bpm, false, 0, g.BarStartSec(5)), folder);
+    }
+
+    /// <summary>Regression: the folder name had no tempo or pitch, so the second set replaced the first.</summary>
+    [Fact]
+    public async Task SaveChops_AtAnotherPitchOrTempo_KeepsEverySet()
+    {
+        var vm = await Loaded(109.5, 3, outputRoot: TempDir()); var g = vm.Session!.Grid;
+        vm.SelectRange(g.BarStartSec(5), g.BarStartSec(9));
+
+        vm.SaveChopsCommand.Execute(ChopMode.Beat);
+        vm.Pitch = 3;
+        vm.SaveChopsCommand.Execute(ChopMode.Beat);
+        vm.Pitch = -2;
+        vm.UseStretch = true;
+        vm.StretchTarget = 150;
+        vm.SaveChopsCommand.Execute(ChopMode.Beat);
+        vm.SaveChopsCommand.Execute(ChopMode.Beat); // the same again: no new set
+
+        Assert.Equal("", vm.ErrorMessage);
+        Assert.Equal(3, vm.Tiles.Count);
+        Assert.All(vm.Tiles, t => Assert.All(t.Paths, p => Assert.True(File.Exists(p))));
+        var folders = vm.Tiles.Select(t => Path.GetFileName(Path.GetDirectoryName(t.Paths[0]))!).ToList();
+        Assert.Matches(@" - custom chops \(beat\) 150bpm from 0m[0-9]{2}s \[stretched -2st\]$", folders[0]);
+        Assert.Matches(@" - custom chops \(beat\) 146bpm from 0m[0-9]{2}s \[clean \+3st\]$", folders[1]);
+        Assert.Matches(@" - custom chops \(beat\) 146bpm from 0m[0-9]{2}s \[clean\]$", folders[2]);
+        // A tile cuts off long text, so what tells the sets apart comes first.
+        Assert.Matches("^12 beats · 150bpm -2st · from 0m[0-9]{2}s$", vm.Tiles[0].Title);
+        Assert.Matches(@"^12 beats · 146bpm \+3st · from 0m[0-9]{2}s$", vm.Tiles[1].Title);
+        Assert.Matches("^12 beats · 146bpm · from 0m[0-9]{2}s$", vm.Tiles[2].Title);
+    }
+
+    /// <summary>Regression: a chop open in another program stopped the save halfway, with the set half new and half old
+    /// and only "Access to the path is denied." to go by.</summary>
+    [Fact]
+    public async Task SaveChops_AChopIsOpenElsewhere_ChangesNothing_AndSaysWhichOne()
+    {
+        var vm = await Loaded(109.5, 3, outputRoot: TempDir()); var g = vm.Session!.Grid;
+        vm.ChopMode = ChopMode.Beat;
+        vm.SelectRange(g.BarStartSec(5), g.BarStartSec(9));
+        vm.SaveChopsCommand.Execute(ChopMode.Beat);
+        var tile = vm.Tiles.Single();
+        var before = tile.Paths.Select(File.ReadAllBytes).ToList();
+        vm.ToggleLeftOut(vm.Pads[0]); // every file after the first gets the next chop
+
+        using (new FileStream(tile.Paths[3], FileMode.Open, FileAccess.Read, FileShare.Read))
+            vm.SaveChopsCommand.Execute(ChopMode.Beat);
+
+        Assert.Equal("Couldn't save the chops: 04.wav is open in another program, so your earlier chops were left as they "
+                     + "were. Close it there, then save again.", vm.ErrorMessage);
+        Assert.Equal(before, tile.Paths.Select(File.ReadAllBytes));
+        Assert.Same(tile, vm.Tiles.Single());
+
+        vm.SaveChopsCommand.Execute(ChopMode.Beat); // closed there
+        Assert.Equal("", vm.ErrorMessage);
+        Assert.Equal(11, vm.Tiles.Single().Paths.Count);
+        Assert.Equal(11, Directory.GetFiles(Path.GetDirectoryName(tile.Paths[0])!).Length);
+        Assert.Empty(Directory.GetDirectories(Path.GetDirectoryName(Path.GetDirectoryName(tile.Paths[0]))!, "~flipbox-*"));
     }
 
     [Fact]

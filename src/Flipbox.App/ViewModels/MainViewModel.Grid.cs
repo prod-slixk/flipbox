@@ -55,7 +55,7 @@ public partial class MainViewModel
 
     /// <summary>Puts a downbeat at <paramref name="sec"/> seconds (e.g. a tap on the waveform), keeping tempo and meter.</summary>
     [RelayCommand(CanExecute = nameof(CanEdit))]
-    private Task SetDownbeatAt(double sec) => EditGridAsync(g => g.Nudged((sec - g.FirstDownbeatSec) * 1000));
+    private Task SetDownbeatAt(double sec) => EditGridAsync(g => g.WithDownbeatAt(sec));
 
     private bool CanEdit() => Session is not null && !IsBusy;
 

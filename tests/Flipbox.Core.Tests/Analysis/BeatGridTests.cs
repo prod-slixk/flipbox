@@ -41,4 +41,23 @@ public class BeatGridTests
         // 3/4 at 100 BPM: bar = 1.8 s, so a downbeat at 2.0 s folds back to 0.2 s.
         Assert.Equal(0.2, new BeatGrid(100, 4, 2.0).WithMeter(3).FirstDownbeatSec, 9);
     }
+
+    /// <summary>Regression: with shorter bars, bar 1 moves to the first of them, and going back to long bars used to start
+    /// from there. When bar 1 was late in the first bar, every bar line ended up two beats off.</summary>
+    [Theory]
+    [InlineData(0.3)] [InlineData(1.8)]
+    public void DoubledAndHalved_BringsBar1Back(double first)
+    {
+        var g = new BeatGrid(92, 4, first); // 2.609 s bars, then 1.304 s
+        Assert.Equal(first, g.WithBpm(184).WithBpm(92).FirstDownbeatSec, 9);
+        Assert.Equal(first, g.WithBpm(184).WithBpm(368).WithBpm(184).WithBpm(92).FirstDownbeatSec, 9);
+    }
+
+    [Fact]
+    public void MeterChangedAndBack_BringsBar1Back() =>
+        Assert.Equal(2.2, new BeatGrid(92, 4, 2.2).WithMeter(3).WithMeter(4).FirstDownbeatSec, 9); // 1.957 s bars in 3/4
+
+    [Fact]
+    public void NudgedWhileDoubled_KeepsTheNudge_WhenHalvedAgain() =>
+        Assert.Equal(1.81, new BeatGrid(92, 4, 1.8).WithBpm(184).Nudged(10).WithBpm(92).FirstDownbeatSec, 9);
 }

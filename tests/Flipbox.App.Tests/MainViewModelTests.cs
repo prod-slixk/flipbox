@@ -155,6 +155,47 @@ public sealed class MainViewModelTests : IDisposable
         Assert.Equal((140.0, 4), (vm.Session.Grid.Bpm, vm.Session.Grid.BeatsPerBar));
     }
 
+    /// <summary>Regression: the bar lines came back two beats off, and the picked loop moved with them.</summary>
+    [Fact]
+    public async Task DoublingAndHalvingTheTempo_BringsTheBarLinesAndTheLoopBack()
+    {
+        var vm = await Loaded(95, 4);
+        vm.SetDownbeatAtCommand.Execute(0.37 + 2 * vm.Session!.Grid.BeatSec); // late in the first bar
+        var grid = vm.Session.Grid;
+        vm.SelectRange(grid.BarStartSec(5), grid.BarStartSec(9));
+        double start = vm.Selection!.StartSec;
+
+        vm.DoubleTempoCommand.Execute(null);
+        vm.HalveTempoCommand.Execute(null);
+
+        Assert.Equal(grid, vm.Session.Grid);
+        Assert.Equal(start, vm.Selection!.StartSec, 9);
+        Assert.Equal(4, vm.Selection.SongBars);
+    }
+
+    /// <summary>The beat clicked is bar 1's, whatever the tempo or meter is set to afterwards.</summary>
+    [Fact]
+    public async Task ADownbeatThatWasSet_StaysOne_WhenTheTempoOrMeterChanges()
+    {
+        var vm = await Loaded(95, 4);
+        const double clicked = 31.3;
+        void IsOnABarLine()
+        {
+            var g = vm.Session!.Grid;
+            Assert.Equal(clicked, g.BarStartSec((int)Math.Round((clicked - g.FirstDownbeatSec) / g.BarSec) + 1), 6);
+        }
+
+        vm.DoubleTempoCommand.Execute(null);
+        vm.SetDownbeatAtCommand.Execute(clicked);
+        IsOnABarLine();
+        vm.HalveTempoCommand.Execute(null);
+        IsOnABarLine();
+        vm.SetBpmCommand.Execute(97.0);
+        IsOnABarLine();
+        vm.ToggleMeterCommand.Execute(null);
+        IsOnABarLine();
+    }
+
     [Fact]
     public async Task ApplyBpmText_ParsesDotOrComma_AndRejectsNonsense()
     {

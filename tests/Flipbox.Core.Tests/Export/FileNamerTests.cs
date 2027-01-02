@@ -67,13 +67,28 @@ public class FileNamerTests
 
     [Fact] public void ChopNames()
     {
-        Assert.Equal(Song + " - sparse chops (hits) from 1m17s",
-            FileNamer.ChopFolderName(Song, LoopLabel.Sparse, ChopMode.Transient, 77.2));
-        Assert.NotEqual(FileNamer.ChopFolderName(Song, LoopLabel.Sparse, ChopMode.Beat, 41.1),
-            FileNamer.ChopFolderName(Song, LoopLabel.Sparse, ChopMode.Beat, 115.07));
+        Assert.NotEqual(FileNamer.ChopFolderName(Song, LoopLabel.Sparse, ChopMode.Beat, 146, false, 0, 41.1),
+            FileNamer.ChopFolderName(Song, LoopLabel.Sparse, ChopMode.Beat, 146, false, 0, 115.07));
         Assert.Equal("01.wav", FileNamer.ChopFileName(1, 12));
         Assert.Equal("007.wav", FileNamer.ChopFileName(7, 120));
     }
+
+    /// <summary>As with a loop, everything that changes how the chops sound is in the folder's name, so a set at another
+    /// tempo or pitch never replaces one already used in a project.</summary>
+    [Theory]
+    [InlineData(ChopMode.Transient, 145.996, false, 0, "chops (hits) 146bpm from 1m17s [clean]")]
+    [InlineData(ChopMode.Beat, 146, false, 3, "chops (beat) 146bpm from 1m17s [clean +3st]")]
+    [InlineData(ChopMode.Bar, 170, true, -3, "chops (bar) 170bpm from 1m17s [stretched -3st]")]
+    public void ChopFolderNames(ChopMode mode, double bpm, bool stretched, int pitch, string expected) => Assert.Equal(
+        Song + " - sparse " + expected, FileNamer.ChopFolderName(Song, LoopLabel.Sparse, mode, bpm, stretched, pitch, 77.2));
+
+    /// <summary>A tile cuts off long text, so what tells two sets of a section apart comes first.</summary>
+    [Theory]
+    [InlineData(ChopMode.Transient, 56, 184, 3, "56 hits · 184bpm +3st · from 1m17s")]
+    [InlineData(ChopMode.Beat, 32, 145.996, -2, "32 beats · 146bpm -2st · from 1m17s")]
+    [InlineData(ChopMode.Bar, 1, 170, 0, "1 bar · 170bpm · from 1m17s")]
+    public void ChopTileTitles(ChopMode mode, int count, double bpm, int pitch, string expected) =>
+        Assert.Equal(expected, FileNamer.ChopTileTitle(mode, count, bpm, pitch, 77.2));
 
     /// <summary>A chop saved by itself goes beside the loops. Its name has everything that changes its sound, so the same
     /// chop at another pitch or tempo never replaces one already used in a project.</summary>

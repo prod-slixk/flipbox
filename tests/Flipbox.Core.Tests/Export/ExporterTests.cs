@@ -208,6 +208,106 @@ public class ExporterTests
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
 
+    /// <summary>Regression: the new files were moved in one by one, so a file that couldn't be replaced left the ones
+    /// before it new and the rest old.</summary>
+    [Fact] public void SaveChops_OneFileCannotBeReplaced_KeepsTheEarlierSet()
+    {
+        var root = NewRoot();
+        try
+        {
+            Exporter.SaveChops(root, "s", "f", Enumerable.Range(1, 5).Select(i => Loud(100 * i, 0.1f * i)).ToList());
+            var dir = Path.Combine(root, "s", "f");
+            File.Delete(Path.Combine(dir, "03.wav"));
+            Directory.CreateDirectory(Path.Combine(dir, "03.wav")); // in the way of the new 03.wav
+            var before = Snapshot(dir);
+
+            Assert.ThrowsAny<Exception>(() => Exporter.SaveChops(root, "s", "f", Clips(4)));
+
+            var after = Snapshot(dir);
+            Assert.Equal(before.Keys.OrderBy(k => k), after.Keys.OrderBy(k => k));
+            foreach (var (name, bytes) in before) Assert.Equal(bytes, after[name]);
+            AssertNoTempLeft(root);
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact] public void SaveChops_AReadOnlyFile_KeepsTheEarlierSet_AndIsNamed()
+    {
+        var root = NewRoot();
+        var locked = Path.Combine(root, "s", "f", "02.wav");
+        try
+        {
+            Exporter.SaveChops(root, "s", "f", Enumerable.Range(1, 3).Select(i => Loud(100 * i, 0.1f * i)).ToList());
+            File.SetAttributes(locked, FileAttributes.ReadOnly);
+            var before = Snapshot(Path.Combine(root, "s", "f"));
+
+            var e = Assert.ThrowsAny<Exception>(() => Exporter.SaveChops(root, "s", "f", Clips(3)));
+
+            Assert.Contains("02.wav is read-only", e.Message);
+            var after = Snapshot(Path.Combine(root, "s", "f"));
+            foreach (var (name, bytes) in before) Assert.Equal(bytes, after[name]);
+            AssertNoTempLeft(root);
+        }
+        finally
+        {
+            if (File.Exists(locked)) File.SetAttributes(locked, FileAttributes.Normal);
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
+
+    /// <summary>If an earlier chop can't even be put back, it is kept where it is, and the message says where.</summary>
+    [Fact] public void SaveChops_AChopCannotBePutBack_IsNotLost()
+    {
+        var root = NewRoot();
+        try
+        {
+            Exporter.SaveChops(root, "s", "f", Enumerable.Range(1, 4).Select(i => Loud(100 * i, 0.1f * i)).ToList());
+            var dir = Path.Combine(root, "s", "f");
+            var before = Snapshot(dir);
+            int second = 0, third = 0;
+            void Move(string from, string to)
+            {
+                if (to == Path.Combine(dir, "03.wav") && ++third == 1) throw new IOException("No.");  // the new 03.wav in
+                if (to == Path.Combine(dir, "02.wav") && ++second == 2) throw new IOException("No."); // the old 02.wav back
+                File.Move(from, to);
+            }
+
+            var e = Assert.Throws<IOException>(() =>
+                Exporter.SaveChops(root, "s", "f", Clips(4), WavWriter.Write24, Move));
+
+            var kept = Assert.Single(Directory.GetDirectories(Path.Combine(root, "s"), "~flipbox-*"));
+            Assert.Contains(kept, e.Message);
+            Assert.Equal(new[] { "02.wav" }, Directory.GetFiles(kept).Select(Path.GetFileName));
+            Assert.Equal(before["02.wav"], File.ReadAllBytes(Path.Combine(kept, "02.wav")));
+            var after = Snapshot(dir);
+            Assert.Equal(new[] { "01.wav", "03.wav", "04.wav" }, after.Keys.OrderBy(k => k));
+            foreach (var (name, bytes) in after) Assert.Equal(before[name], bytes);
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    /// <summary>As with a loop: chops dragged into a DAW may be open there, and then they can't be replaced.</summary>
+    [Fact] public void SaveChops_SameChopsAgain_ReusesTheFiles_EvenWhileADawHasThemOpen()
+    {
+        var root = NewRoot();
+        try
+        {
+            List<AudioClip> Set(float last) => new() { Loud(100, 0.5f), Loud(200, 0.25f), Loud(300, last) };
+            var paths = Exporter.SaveChops(root, "s", "f", Set(0.125f));
+            var written = new DateTime(2020, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+            foreach (var p in paths) File.SetLastWriteTimeUtc(p, written);
+
+            using (new FileStream(paths[1], FileMode.Open, FileAccess.Read, FileShare.Read))
+                Assert.Equal(paths, Exporter.SaveChops(root, "s", "f", Set(0.125f)));
+            Assert.All(paths, p => Assert.Equal(written, File.GetLastWriteTimeUtc(p)));
+
+            Exporter.SaveChops(root, "s", "f", Set(0.75f)); // only the last one is another sound
+            Assert.Equal(new[] { true, true, false }, paths.Select(p => File.GetLastWriteTimeUtc(p) == written));
+            AssertNoTempLeft(root);
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
     [Fact] public void SaveChops_ReplacesTheSet_AndLeavesNoTemp()
     {
         var root = NewRoot();
