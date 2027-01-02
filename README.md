@@ -161,7 +161,7 @@ Documents\Flipbox\Song\
     Song - dark-calm 8 bars 146bpm Dmin from 1m19s [clean].wav
     Song - custom 4 bars 150bpm Fmin from 0m42s [stretched +3st].wav
     Song - dark-calm hit 12 of 52 146bpm from 1m19s [clean].wav
-    Song - dark-calm chops (hits) from 1m19s\
+    Song - dark-calm chops (hits) 146bpm from 1m19s [clean]\
         01.wav
         02.wav
         …
@@ -169,7 +169,11 @@ Documents\Flipbox\Song\
 
 The name gives the length in 4/4 bars, the tempo to set in your DAW, the key (after any pitch shift, and left out when it's
 unclear) and where the section starts in the song. A single chop dragged from its pad has its number instead of a length and
-key. Saving the same section again with the same settings replaces the earlier file.
+key, and a folder of chops says how they were cut. Saving the same section again with the same settings replaces the earlier
+file or set of chops. At another tempo or pitch, you keep both.
+
+If another program has one of those chops open, Flipbox leaves the whole earlier set as it was and tells you which file to
+close.
 
 - **Format:** 24-bit stereo WAV at the song's own sample rate.
 - **Length:** a whole number of 4/4 bars at the tempo in the name, to the nearest sample.

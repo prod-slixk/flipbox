@@ -1,7 +1,7 @@
 # Flipbox testers list
 
 Thanks for trying Flipbox. These are the things only a person with a real PC, real songs and a music program (DAW) can
-check. This list is for version 1.1.0. Do as many as you like, in any order.
+check. This list is for version 1.1.1. Do as many as you like, in any order.
 
 **Get it:** download the zip from the [latest release](https://github.com/prod-slixk/flipbox/releases/latest), extract all
 of it into a folder and run `Flipbox.exe`. If Windows shows "Windows protected your PC", choose **More info**, then **Run
@@ -22,6 +22,8 @@ FL Studio, Ableton Live, Pro Tools, PreSonus Studio One or any other one.
 - [ ] Drag a chop pad into the DAW. Does the audio land there?
 - [ ] Type a tempo, click **Stretch to**, then drag a loop. Keep the mouse button down until it's ready. Does it land?
 - [ ] Click **Save chops**, then drag the new tile at the bottom. Do all the chops land?
+- [ ] With those chops still in the DAW, leave one chop out and click **Save chops** again. Flipbox should either save the
+  new set or tell you which file to close. Which one happens, and do the chops in the DAW still play?
 - [ ] Set the DAW to the BPM in the file name. Does the loop stay on the DAW's grid?
 - [ ] If nothing happens when you drag, click **Drag not working?** and follow it. Did that fix it?
 
