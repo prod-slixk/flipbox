@@ -81,8 +81,8 @@ public partial class MainViewModel
     }
 
     /// <summary>Renders the selection as <see cref="SaveLoopCommand"/> does and saves its chops (01.wav, 02.wav …), except
-    /// the ones left out, in <c>&lt;song&gt; - &lt;label&gt; chops (beat|bar|hits) from &lt;m&gt;m&lt;ss&gt;s</c>, replacing
-    /// an earlier set of the same section there.</summary>
+    /// the ones left out, in <c>&lt;song&gt; - &lt;label&gt; chops (beat|bar|hits) &lt;BPM&gt;bpm from &lt;m&gt;m&lt;ss&gt;s
+    /// [clean|stretched]</c>, replacing an earlier set of the same section, tempo and pitch there.</summary>
     [RelayCommand(CanExecute = nameof(CanSaveChops))]
     private async Task SaveChops(ChopMode mode)
     {
@@ -92,9 +92,10 @@ public partial class MainViewModel
             var leftOut = LeftOut(set, mode);
             var kept = set.Chops.Where((_, i) => !leftOut.Contains(i)).ToList();
             if (kept.Count == 0) throw new InvalidOperationException("Every chop is left out."); // and keep an earlier set
-            var folder = FileNamer.ChopFolderName(job.Song, job.Label, mode, job.StartSec);
+            var (bpm, pitch) = (job.Request.TargetBpm, job.Request.PitchSemitones);
+            var folder = FileNamer.ChopFolderName(job.Song, job.Label, mode, bpm, job.Request.Stretch, pitch, job.StartSec);
             var paths = Exporter.SaveChops(job.OutputRoot, job.Song, folder, kept);
-            return new ExportTile($"{TileTitle(job.Song, folder)} · {paths.Count} files", paths);
+            return new ExportTile(FileNamer.ChopTileTitle(mode, paths.Count, bpm, pitch, job.StartSec), paths);
         });
         if (tile is not null) AddTile(tile);
     }

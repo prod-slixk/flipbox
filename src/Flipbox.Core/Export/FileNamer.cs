@@ -39,19 +39,28 @@ public static class FileNamer
     }
 
     /// <summary>"[clean]", "[stretched -3st]".</summary>
-    private static string Tag(bool stretched, int pitch)
-    {
-        var shift = pitch == 0 ? "" : string.Create(CultureInfo.InvariantCulture, $" {(pitch > 0 ? "+" : "-")}{Math.Abs(pitch)}st");
-        return $"[{(stretched ? "stretched" : "clean")}{shift}]";
-    }
+    private static string Tag(bool stretched, int pitch) => $"[{(stretched ? "stretched" : "clean")}{Shift(pitch)}]";
+
+    /// <summary>" +3st", " -3st", or nothing at the song's own pitch.</summary>
+    private static string Shift(int pitch) => pitch == 0 ? ""
+        : string.Create(CultureInfo.InvariantCulture, $" {(pitch > 0 ? "+" : "-")}{Math.Abs(pitch)}st");
 
     /// <summary>"beat", "bar" or "hit".</summary>
     private static string ChopWord(ChopMode mode) => mode switch { ChopMode.Beat => "beat", ChopMode.Bar => "bar", _ => "hit" };
 
-    /// <summary><c>&lt;song&gt; - &lt;label&gt; chops (beat|bar|hits) from &lt;m&gt;m&lt;ss&gt;s</c>; see
-    /// <see cref="LoopFileName"/> for <paramref name="startSec"/>.</summary>
-    public static string ChopFolderName(string song, LoopLabel label, ChopMode mode, double startSec) =>
-        $"{Sanitize(song)} - {LabelText(label)} chops ({(mode == ChopMode.Transient ? "hits" : ChopWord(mode))}) {FromToken(startSec)}";
+    /// <summary><c>&lt;song&gt; - &lt;label&gt; chops (beat|bar|hits) &lt;BPM&gt;bpm from &lt;m&gt;m&lt;ss&gt;s
+    /// [clean|stretched]</c>; see <see cref="LoopFileName"/> for <paramref name="startSec"/>. A set at another tempo or
+    /// pitch gets a folder of its own.</summary>
+    public static string ChopFolderName(string song, LoopLabel label, ChopMode mode, double bpm, bool stretched, int pitch,
+        double startSec) =>
+        $"{Sanitize(song)} - {LabelText(label)} chops ({(mode == ChopMode.Transient ? "hits" : ChopWord(mode))}) "
+        + $"{CleanTempoCalculator.FormatBpm(bpm)}bpm {FromToken(startSec)} {Tag(stretched, pitch)}";
+
+    /// <summary>"56 hits · 184bpm +3st · from 0m44s": a saved chop set on its tile, which cuts off long text, so what
+    /// tells two sets of a section apart comes first.</summary>
+    public static string ChopTileTitle(ChopMode mode, int count, double bpm, int pitch, double startSec) =>
+        string.Create(CultureInfo.InvariantCulture, $"{count} {ChopWord(mode)}{(count == 1 ? "" : "s")}")
+        + $" · {CleanTempoCalculator.FormatBpm(bpm)}bpm{Shift(pitch)} · {FromToken(startSec)}";
 
     /// <summary>"from 1m17s": the section's start in the song, in minutes and whole seconds (rounded, as the
     /// suggestion list shows times), seconds always two digits.</summary>
