@@ -5,9 +5,9 @@
   </picture>
 </h1>
 
-Flipbox is a Windows app that turns a song into trap-ready loops and chops for FL Studio. Drop in an audio file and it
-finds the tempo, bars and key, suggests sections worth looping, and saves the one you pick as a 24-bit WAV that is an
-exact number of bars long. You drag that file from Flipbox straight into FL.
+Flipbox is a Windows app that turns a song into trap-ready loops and chops for FL Studio and other music programs (DAWs).
+Drop in an audio file and it finds the tempo, bars and key, suggests sections worth looping, and saves the one you pick as
+a 24-bit WAV that is an exact number of bars long. You drag loops and chops from Flipbox straight into your DAW.
 
 It first looks for trap tempos the song already fits. A 3/4 song at 109.5 BPM has bars exactly as long as 4/4 bars at
 146 BPM, so Flipbox can cut 8 of them as an 8-bar loop at 146 without stretching anything. If no tempo fits, or you want
@@ -40,9 +40,9 @@ To uninstall, delete the folder and `%AppData%\Flipbox`, where the settings are 
    Flipbox isn't sure about the tempo or bars; see [Fix the grid](#fix-the-grid).
 3. Under **Suggested loops**, click the play button on one. It plays on repeat with a metronome click. If the click sits on the
    beat, the grid is right.
-4. Click **Save loop**.
-5. Drag the tile that appears onto FL Studio's playlist or channel rack.
-6. Set FL's tempo to the BPM in the file name. The loop now lines up with FL's grid.
+4. Drag that loop from the list into your DAW, for example onto FL Studio's playlist or channel rack. Flipbox saves the WAV
+   in your Flipbox folder on the way.
+5. Set your DAW's tempo to the BPM in the file name. The loop now lines up with its grid.
 
 ## Using Flipbox
 
@@ -61,7 +61,7 @@ The stars rate how smoothly the end of the section leads back into its start. "w
 loop restart.
 
 To choose your own section, drag on the waveform. The selection snaps to whole bars, and grows if needed so the loop is
-a whole number of bars in FL. A single click selects one bar. Scroll over the waveform to zoom in on the spot under the
+a whole number of bars in your DAW. A single click selects one bar. Scroll over the waveform to zoom in on the spot under the
 mouse, and scroll back to see the whole song.
 
 An amber line under the waveform marks parts that don't follow the song's main tempo, such as a free-time intro. Flipbox never suggests
@@ -77,7 +77,7 @@ the loop will be cut at, and greyed ones fall outside your trap range (120 to 17
 | Song | Clean tempos | What happens |
 | --- | --- | --- |
 | 140 BPM, 4/4 | **140**, 70 | Used as it is |
-| 85 BPM, 4/4 | **170**, 85 | Each song bar becomes 2 FL bars |
+| 85 BPM, 4/4 | **170**, 85 | Each song bar becomes 2 bars in your DAW |
 | 109.5 BPM, 3/4 | **146**, 73 | Each 3/4 bar becomes one 4/4 bar |
 | 95 BPM, 4/4 | 190, 95 | Neither is in the trap range, so **Stretch to** is pre-filled with 170 |
 
@@ -98,13 +98,29 @@ the song's key is unclear, Flipbox says so and leaves the pitch alone.
 
 Click the record to play the selection exactly as it will be saved, over and over. It keeps up when you change the tempo,
 pitch or selection. The record turns while the loop plays, and the ring around it shows how far through the loop you are.
-Click the record again to stop. **Click** turns the metronome on or off. It ticks at the tempo you'll set in FL, so it's
-the quickest way to hear whether the grid is right.
+Click the record again to stop. **Click** turns the metronome on or off. It ticks at the tempo you'll set in your DAW, so
+it's the quickest way to hear whether the grid is right.
 
 From the keyboard:
 
 - **Space** plays and stops.
 - **Up** and **Down** play the previous and next loop in the list.
+- **1 2 3 4**, **Q W E R**, **A S D F** and **Z X C V** play the [chop pads](#play-the-chops). With **Shift**, they leave a
+  chop out or put it back.
+
+### Play the chops
+
+**Chop pads** cuts the picked loop into chops, with the tempo and pitch you've set, and puts them on 16 pads. Click a pad or
+press its key to hear it. The next pad you play cuts off the one before.
+
+Choose how to cut the loop:
+
+- **Beats**: one chop per beat of the song, so a 3/4 song gives three per bar
+- **Bars**: one chop per bar of the song
+- **Hits**: one chop per detected hit
+
+If there are more than 16, the arrows next to **1–16** turn the page. To leave out a chop you don't want, click the cross in
+the corner of its pad. The pad fades, and the plus puts it back.
 
 ### Fix the grid
 
@@ -122,15 +138,18 @@ bar lines on the waveform:
 
 Songs with a strong off-beat, such as open hats on every "and", are the likeliest to land half a beat off.
 
-### Save and drag into FL Studio
+### Drag into your DAW
 
-**Save loop** saves the selection as one WAV. **Save chops** slices the same loop into numbered one-shots:
+Drag a loop from the list, or a pad, straight into your DAW or anywhere else that accepts files. Flipbox first saves it as a
+WAV in your Flipbox folder, with the tempo and pitch you've set, or uses the file that's already there. A stretched loop may
+take a moment, so keep the mouse button down until it's ready. If you let go sooner, the file is still saved.
 
-- **Beats**: one file per beat of the song, so a 3/4 song gives three per bar
-- **Bars**: one file per bar of the song
-- **Hits**: one file per detected hit
+To save without dragging:
 
-Each save adds a tile you can drag into FL Studio, or anywhere else that accepts files. A chop tile drags the whole set.
+- **Save loop** saves the selection as one WAV.
+- **Save chops** saves the chops on all the pads as numbered WAVs in one folder, without the ones you left out.
+
+Everything you save adds a tile at the bottom that you can drag too. A chop tile drags the whole set.
 
 ## Exported files
 
@@ -141,23 +160,24 @@ another folder, and Flipbox remembers it.
 Documents\Flipbox\Song\
     Song - dark-calm 8 bars 146bpm Dmin from 1m19s [clean].wav
     Song - custom 4 bars 150bpm Fmin from 0m42s [stretched +3st].wav
-    Song - dark-calm chops (beat) from 1m19s\
+    Song - dark-calm hit 12 of 52 146bpm from 1m19s [clean].wav
+    Song - dark-calm chops (hits) from 1m19s\
         01.wav
         02.wav
         …
 ```
 
-The name gives the length in FL bars, the tempo to set in FL, the key (after any pitch shift, and left out when it's
-unclear) and where the section starts in the song. Saving the same section again with the same settings replaces the
-earlier file.
+The name gives the length in 4/4 bars, the tempo to set in your DAW, the key (after any pitch shift, and left out when it's
+unclear) and where the section starts in the song. A single chop dragged from its pad has its number instead of a length and
+key. Saving the same section again with the same settings replaces the earlier file.
 
 - **Format:** 24-bit stereo WAV at the song's own sample rate.
 - **Length:** a whole number of 4/4 bars at the tempo in the name, to the nearest sample.
 - **Clean loops** with no pitch shift are only cut, never stretched or resampled.
 - **Seam and level:** the first 15 ms of every loop are crossfaded so it repeats without a click. The level is lowered if
   the loop would peak above −1 dBFS, and never raised.
-- **Whole-number tempos:** a clean tempo within 0.05 BPM of a whole number is rounded to it, so you can type 146 into FL
-  instead of 145.99. At 146 BPM that shifts the cut by less than 5 ms over 8 bars.
+- **Whole-number tempos:** a clean tempo within 0.05 BPM of a whole number is rounded to it, so you can type 146 into
+  your DAW instead of 145.99. At 146 BPM that shifts the cut by less than 5 ms over 8 bars.
 - **Chops** get short fades to prevent clicks, and the whole set shares one level change, so quiet hits stay quieter
   than loud ones.
 
@@ -173,13 +193,13 @@ Flipbox:
 | Pro Tools | Not tested yet. Avid says you can [drag audio files in from File Explorer](https://apps.avid.com/proToolsFirstHelp/version12.3/enu/Pro%20Tools%20First%20Help/sess7.import.17.09.html) |
 | PreSonus Studio One | Not tested yet. If nothing happens, see [PreSonus' fix for dragging on Windows](https://support.presonus.com/hc/en-us/articles/9195395885325-Studio-One-6-Drag-and-Drop-functionality-not-working-in-Windows) |
 
-If dragging doesn't work, import the file from your Flipbox folder instead.
+If dragging doesn't work, see [Troubleshooting](#troubleshooting), or import the file from your Flipbox folder instead.
 
 ## What it doesn't do
 
 - It only knows 3/4 and 4/4, and uses one main tempo per song. Sections with their own tempo need selecting by hand.
 - It can't separate vocals, drums or other stems.
-- It isn't a VST or FL Studio plugin. It runs in its own window beside FL.
+- It isn't a plugin. It runs in its own window beside your DAW.
 
 ## Troubleshooting
 
@@ -190,10 +210,13 @@ first.
 **"SoundTouch.Net.dll … is missing or can't be loaded"**: stretching and pitch shifting need that file next to
 `Flipbox.exe`. Extract the whole zip again.
 
-**"No whole FL bar … fits before the end of the song"**: start the selection earlier.
+**Dragging into your DAW does nothing**: Windows blocks dragging into a program that runs as administrator. Close your DAW,
+right-click its icon, choose **Properties**, then **Compatibility**, and untick **Run this program as an administrator**.
 
-**The loop drifts against FL's grid**: check that FL's tempo is exactly the BPM in the file name. If it is, the detected
-tempo was off: turn on **Click**, [fix the grid](#fix-the-grid) and save again.
+**"No whole 4/4 bar … fits before the end of the song"**: start the selection earlier.
+
+**The loop drifts against your DAW's grid**: check that your DAW's tempo is exactly the BPM in the file name. If it is, the
+detected tempo was off: turn on **Click**, [fix the grid](#fix-the-grid) and save again.
 
 **The tempo shows 120 BPM and the amber line runs under the whole song**: Flipbox found no beat, which happens with silence and with
 clips under 4 seconds. Set the tempo yourself under **Edit grid**.

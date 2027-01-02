@@ -65,38 +65,86 @@ public partial class MainViewModel
     /// and where the section starts in the song (so a different section never replaces this file).
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanSave))]
-    private Task SaveLoop() => ExportAsync("Saving the loop", "Couldn't save the loop", (job, loop) =>
-    {
-        var name = FileNamer.LoopFileName(job.Song, job.Label, loop.FlBars, job.Request.TargetBpm, job.Key,
-            job.Request.Stretch, job.Request.PitchSemitones, job.StartSec);
-        var path = Exporter.SaveLoop(job.OutputRoot, job.Song, name, loop.Audio);
-        return new ExportTile(TileTitle(job.Song, Path.GetFileNameWithoutExtension(name)), new[] { path });
-    });
+    private Task SaveLoop() => SaveLoopAsync();
 
-    /// <summary>Renders the selection as <see cref="SaveLoopCommand"/> does and saves its chops (01.wav, 02.wav …)
-    /// in <c>&lt;song&gt; - &lt;label&gt; chops (&lt;mode&gt;) from &lt;m&gt;m&lt;ss&gt;s</c>, replacing an earlier set
-    /// of the same section there.</summary>
-    [RelayCommand(CanExecute = nameof(CanSave))]
-    private Task SaveChops(ChopMode mode) => ExportAsync("Saving the chops", "Couldn't save the chops", (job, loop) =>
+    private async Task<ExportTile?> SaveLoopAsync()
     {
-        var chops = ChopRenderer.Render(loop, job.Request.Grid.BeatsPerBar, mode);
-        var folder = FileNamer.ChopFolderName(job.Song, job.Label, mode, job.StartSec);
-        var paths = Exporter.SaveChops(job.OutputRoot, job.Song, folder, chops);
-        return new ExportTile($"{TileTitle(job.Song, folder)} · {paths.Count} files", paths);
-    });
+        var tile = await ExportAsync("Saving the loop", "Couldn't save the loop", (job, loop) =>
+        {
+            var name = FileNamer.LoopFileName(job.Song, job.Label, loop.FlBars, job.Request.TargetBpm, job.Key,
+                job.Request.Stretch, job.Request.PitchSemitones, job.StartSec);
+            var path = Exporter.SaveLoop(job.OutputRoot, job.Song, name, loop.Audio);
+            return new ExportTile(TileTitle(job.Song, Path.GetFileNameWithoutExtension(name)), new[] { path });
+        });
+        if (tile is not null) AddTile(tile);
+        return tile;
+    }
+
+    /// <summary>Renders the selection as <see cref="SaveLoopCommand"/> does and saves its chops (01.wav, 02.wav …), except
+    /// the ones left out, in <c>&lt;song&gt; - &lt;label&gt; chops (beat|bar|hits) from &lt;m&gt;m&lt;ss&gt;s</c>, replacing
+    /// an earlier set of the same section there.</summary>
+    [RelayCommand(CanExecute = nameof(CanSaveChops))]
+    private async Task SaveChops(ChopMode mode)
+    {
+        var tile = await ExportAsync("Saving the chops", "Couldn't save the chops", (job, loop) =>
+        {
+            var set = Chop(loop, job.Request.Grid.BeatsPerBar, mode);
+            var leftOut = LeftOut(set, mode);
+            var kept = set.Chops.Where((_, i) => !leftOut.Contains(i)).ToList();
+            if (kept.Count == 0) throw new InvalidOperationException("Every chop is left out."); // and keep an earlier set
+            var folder = FileNamer.ChopFolderName(job.Song, job.Label, mode, job.StartSec);
+            var paths = Exporter.SaveChops(job.OutputRoot, job.Song, folder, kept);
+            return new ExportTile($"{TileTitle(job.Song, folder)} · {paths.Count} files", paths);
+        });
+        if (tile is not null) AddTile(tile);
+    }
 
     private bool CanSave() => Selection is not null && !IsBusy;
 
-    /// <summary>Reads the job on the UI thread, then renders and saves in the background while <see cref="IsBusy"/>;
-    /// on success puts the tile first, on failure shows why in <see cref="ErrorMessage"/>.</summary>
-    private async Task ExportAsync(string progress, string failure, Func<ExportJob, RenderedLoop, ExportTile> save)
+    private bool CanSaveChops(ChopMode mode) =>
+        CanSave() && !(mode == ChopMode && _chops.Count > 0 && LeftOut(_chops, mode).Count == _chops.Count);
+
+    /// <summary>
+    /// The files to hand to a DAW (or any other program) for what is being dragged, or null if it can't be dragged now.
+    /// A loop of the list (<see cref="SuggestionRow"/>) is picked and saved first, and a pad's chop
+    /// (<see cref="ChopPad"/>) is saved by itself, both with the tempo and pitch set. A saved tile hands over its files.
+    /// </summary>
+    public async Task<IReadOnlyList<string>?> FilesToDragAsync(object item)
     {
-        if (IsBusy || Session is not { } session || Snapshot is not { } snapshot || Selection is not { } sel) return;
-        if (ShowNoFit()) return;
+        if (IsBusy) return null;
+        switch (item)
+        {
+            case SuggestionRow row:
+                SelectSuggestion(row.Suggestion);
+                return (await SaveLoopAsync())?.Paths;
+            case ChopPad { HasChop: true } pad when ArePadsReady:
+                var (chop, number, count, mode) = (_chops.Chops[pad.Number - 1], pad.Number, _chops.Count, ChopMode);
+                return await ExportAsync("Saving the chop", "Couldn't save the chop", (job, _) =>
+                {
+                    var name = FileNamer.SingleChopFileName(job.Song, job.Label, mode, number, count, job.Request.TargetBpm,
+                        job.Request.Stretch, job.Request.PitchSemitones, job.StartSec);
+                    return new[] { Exporter.SaveLoop(job.OutputRoot, job.Song, name, chop) };
+                });
+            case ExportTile tile:
+                var paths = tile.Paths.Where(File.Exists).ToArray();
+                if (paths.Length > 0) return paths;
+                ErrorMessage = "These files were moved or deleted. Save them again to drag them out.";
+                return null;
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>Reads the job on the UI thread, then renders and saves in the background while <see cref="IsBusy"/> and
+    /// returns what <paramref name="save"/> made. On failure shows why in <see cref="ErrorMessage"/> and returns null.</summary>
+    private async Task<T?> ExportAsync<T>(string progress, string failure, Func<ExportJob, RenderedLoop, T> save) where T : class
+    {
+        if (IsBusy || Session is not { } session || Snapshot is not { } snapshot || Selection is not { } sel) return null;
+        if (ShowNoFit()) return null;
         if (CurrentRequest() is not { } request)
         {
             ErrorMessage = "Choose a clean tempo, or turn on “Stretch to”, to save this loop.";
-            return;
+            return null;
         }
         var job = new ExportJob(session.Clip, request, session.SongName, sel.Label,
             KeyOf(snapshot, sel).Transposed(request.PitchSemitones), Settings.OutputRoot);
@@ -104,15 +152,18 @@ public partial class MainViewModel
         ErrorMessage = "";
         IsBusy = true;
         ProgressText = progress;
+        var loop = LoopFor(job.Clip, job.Request);
         try
         {
-            ExportTile? tile = null;
-            await _runInBackground(() => tile = save(job, Render(job.Clip, job.Request)));
-            AddTile(tile!);
+            T? saved = null;
+            await _runInBackground(() => saved = save(job, loop.Value));
+            return saved;
         }
         catch (Exception e)
         {
+            ForgetLoop(loop);
             ErrorMessage = $"{failure}: {RenderErrorText(e)}";
+            return null;
         }
         finally
         {

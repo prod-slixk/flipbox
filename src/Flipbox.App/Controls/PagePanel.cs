@@ -6,7 +6,8 @@ namespace Flipbox.App.Controls;
 /// <summary>
 /// Stacks its children like a page inside a <see cref="ScrollViewer"/>. The last child gets whatever height
 /// <see cref="Viewport"/> has left, so it can scroll by itself; when that is less than <see cref="MinLastHeight"/> it
-/// gets that much, the page becomes taller than the viewport and the whole page scrolls.
+/// gets that much, the page becomes taller than the viewport and the whole page scrolls. Without
+/// <see cref="LastFills"/> the last child is as tall as it likes, and the page scrolls when needed.
 /// </summary>
 public sealed class PagePanel : Panel
 {
@@ -22,16 +23,26 @@ public sealed class PagePanel : Panel
 
     public double MinLastHeight { get; set; }
 
+    public static readonly DependencyProperty LastFillsProperty = DependencyProperty.Register(nameof(LastFills),
+        typeof(bool), typeof(PagePanel), new FrameworkPropertyMetadata(true, FrameworkPropertyMetadataOptions.AffectsMeasure));
+
+    /// <summary>The last child fits what is left of the viewport (the default).</summary>
+    public bool LastFills
+    {
+        get => (bool)GetValue(LastFillsProperty);
+        set => SetValue(LastFillsProperty, value);
+    }
+
     protected override Size MeasureOverride(Size availableSize)
     {
         double y = 0, width = 0;
         for (int i = 0; i < InternalChildren.Count; i++)
         {
             var child = InternalChildren[i];
-            bool last = i == InternalChildren.Count - 1;
-            double height = last ? Math.Max(MinLastHeight, Viewport - y) : double.PositiveInfinity;
+            bool fills = LastFills && i == InternalChildren.Count - 1;
+            double height = fills ? Math.Max(MinLastHeight, Viewport - y) : double.PositiveInfinity;
             child.Measure(new Size(availableSize.Width, height));
-            y += last ? height : child.DesiredSize.Height;
+            y += fills ? height : child.DesiredSize.Height;
             width = Math.Max(width, child.DesiredSize.Width);
         }
         return new Size(width, y);

@@ -13,7 +13,8 @@ public static class Exporter
     private static readonly Regex NumberedWav = new(@"^[0-9]{2,}\.wav$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>Saves <paramref name="audio"/> as <c>&lt;outputRoot&gt;\&lt;song&gt;\&lt;fileName&gt;</c>, replacing
-    /// an earlier file of that name only once the new one is fully written.</summary>
+    /// an earlier file of that name only once the new one is fully written. A file that already holds exactly this audio is
+    /// left alone: a DAW it was dragged into may have it open, and then it can't be replaced.</summary>
     public static string SaveLoop(string outputRoot, string song, string fileName, AudioClip audio) =>
         SaveLoop(outputRoot, song, fileName, audio, WavWriter.Write24);
 
@@ -27,6 +28,7 @@ public static class Exporter
         RequireInside(outputRoot, dir);
         var path = Path.Combine(dir, fileName);
         RequireInside(outputRoot, path);
+        if (WavWriter.IsSaved(path, audio)) return path;
         var tmp = WavWriter.TempSibling(path);
         RequireInside(outputRoot, tmp);
         Directory.CreateDirectory(dir);

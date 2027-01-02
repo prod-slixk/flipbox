@@ -166,6 +166,26 @@ public class ExporterTests
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
 
+    /// <summary>A DAW may have the file open after it was dragged in, and then it can't be replaced.</summary>
+    [Fact] public void SaveLoop_SameAudioAgain_ReusesTheFile_EvenWhileADawHasItOpen()
+    {
+        var root = NewRoot();
+        try
+        {
+            var path = Exporter.SaveLoop(root, "s", "a.wav", Loud(500, 0.5f));
+            var written = new DateTime(2020, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+            File.SetLastWriteTimeUtc(path, written);
+            using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+                Assert.Equal(path, Exporter.SaveLoop(root, "s", "a.wav", Loud(500, 0.5f)));
+            Assert.Equal(written, File.GetLastWriteTimeUtc(path));
+
+            Exporter.SaveLoop(root, "s", "a.wav", Loud(500, 0.4f)); // just as long, but another sound
+            Assert.NotEqual(written, File.GetLastWriteTimeUtc(path));
+            AssertNoTempLeft(root);
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
     /// <summary>Regression: the old chop set was deleted before the new one was written, so a failure midway
     /// lost both.</summary>
     [Fact] public void SaveChops_FailingMidway_KeepsTheEarlierSet()

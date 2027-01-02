@@ -20,9 +20,9 @@ namespace Flipbox.App.ViewModels;
 /// <para>
 /// The class is split by responsibility: this file (song loading, header, settings), <c>.Grid</c> (grid edits and
 /// re-snapping), <c>.Selection</c> (selection and loop settings), <c>.Loops</c> (the suggested-loops list),
-/// <c>.KeyMatch</c> (fitting the song to the beat's key), <c>.Preview</c> (rendering and playback) and <c>.Export</c>
-/// (saving loops and chops, the drag-out tiles and the output folder).
-/// Dispose the view model to stop the preview and close the audio device.
+/// <c>.KeyMatch</c> (fitting the song to the beat's key), <c>.Preview</c> (rendering and playback), <c>.Pads</c> (the
+/// chop pads) and <c>.Export</c> (saving and dragging out loops and chops, and the output folder).
+/// Dispose the view model to stop playing and close the audio device.
 /// </para>
 /// </summary>
 public partial class MainViewModel : ObservableObject, IDisposable
@@ -37,6 +37,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private readonly Func<Action, Task> _runInBackground;
     private readonly Action<Action> _runOnUi;
     private readonly Func<ILoopPlayer> _playerFactory;
+    private readonly Func<IPadPlayer> _padPlayerFactory;
     private readonly Action<string> _openFolder;
 
     /// <param name="store">Where settings are loaded from and saved to.</param>
@@ -47,11 +48,14 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// <param name="playerFactory">Makes the preview player the first time a loop is previewed; defaults to a
     /// <see cref="PreviewPlayer"/> on the default audio device.</param>
     /// <param name="openFolder">Shows a folder to the user; defaults to File Explorer.</param>
+    /// <param name="padPlayerFactory">Makes the chop player the first time a pad is played; defaults to a
+    /// <see cref="PadPlayer"/> on the default audio device.</param>
     public MainViewModel(SettingsStore store, Func<Action, Task>? runInBackground = null, Action<Action>? runOnUi = null,
-        Func<ILoopPlayer>? playerFactory = null, Action<string>? openFolder = null)
+        Func<ILoopPlayer>? playerFactory = null, Action<string>? openFolder = null, Func<IPadPlayer>? padPlayerFactory = null)
     {
         _store = store;
         _playerFactory = playerFactory ?? (() => new PreviewPlayer());
+        _padPlayerFactory = padPlayerFactory ?? (() => new PadPlayer());
         _openFolder = openFolder
                       ?? (folder => Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true })?.Dispose());
         _runInBackground = runInBackground ?? (work => Task.Run(work));
