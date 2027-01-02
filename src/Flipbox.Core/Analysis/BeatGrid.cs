@@ -2,10 +2,15 @@ namespace Flipbox.Core.Analysis;
 
 /// <summary>
 /// A constant-tempo bar grid. Bar 1 starts at <see cref="FirstDownbeatSec"/>, the earliest downbeat at or
-/// after 0 s (so it lies in [0, BarSec)). The modifiers keep that invariant by folding the downbeat.
+/// after 0 s (so it lies in [0, BarSec)). The modifiers keep that invariant by folding <see cref="DownbeatSec"/>.
 /// </summary>
 public sealed record BeatGrid(double Bpm, int BeatsPerBar, double FirstDownbeatSec)
 {
+    /// <summary>The downbeat last found or set, wherever in the song it is: the bar lines are laid out from it. Shorter
+    /// bars move <see cref="FirstDownbeatSec"/> to an earlier beat, and only this one still tells which beat long bars
+    /// start on.</summary>
+    public double DownbeatSec { get; init; } = FirstDownbeatSec;
+
     public double BeatSec => 60.0 / Bpm;
     public double BarSec => BeatsPerBar * BeatSec;
 
@@ -27,20 +32,32 @@ public sealed record BeatGrid(double Bpm, int BeatsPerBar, double FirstDownbeatS
     public BeatGrid WithBpm(double bpm)
     {
         if (!(bpm > 0)) throw new ArgumentOutOfRangeException(nameof(bpm));
-        return Folded(this with { Bpm = bpm });
+        return LaidOut(this with { Bpm = bpm });
     }
 
     public BeatGrid WithMeter(int beatsPerBar)
     {
         if (beatsPerBar < 1) throw new ArgumentOutOfRangeException(nameof(beatsPerBar));
-        return Folded(this with { BeatsPerBar = beatsPerBar });
+        return LaidOut(this with { BeatsPerBar = beatsPerBar });
     }
 
-    /// <summary>Shifts the downbeat by <paramref name="ms"/> milliseconds (then folds it into the first bar).</summary>
-    public BeatGrid Nudged(double ms) => Folded(this with { FirstDownbeatSec = FirstDownbeatSec + ms / 1000.0 });
+    /// <summary>Shifts the bar lines by <paramref name="ms"/> milliseconds.</summary>
+    public BeatGrid Nudged(double ms) => WithDownbeatAt(DownbeatSec + ms / 1000.0);
 
-    /// <summary>Moves <paramref name="g"/>'s downbeat by whole bars to the earliest downbeat at or after 0.</summary>
-    internal static BeatGrid Folded(BeatGrid g) => g with { FirstDownbeatSec = Fold(g.FirstDownbeatSec, g.BarSec) };
+    /// <summary>Puts a bar line at <paramref name="sec"/>, which stays one when the tempo or meter changes.</summary>
+    public BeatGrid WithDownbeatAt(double sec) => LaidOut(this with { DownbeatSec = sec });
+
+    /// <summary>Bar 1 of <paramref name="g"/> on the earliest downbeat at or after 0, whole bars from its
+    /// <see cref="DownbeatSec"/>.</summary>
+    private static BeatGrid LaidOut(BeatGrid g) => g with { FirstDownbeatSec = Fold(g.DownbeatSec, g.BarSec) };
+
+    /// <summary>Moves <paramref name="g"/>'s first downbeat by whole bars to the earliest one at or after 0, and lays the
+    /// bars out from there.</summary>
+    internal static BeatGrid Folded(BeatGrid g)
+    {
+        double first = Fold(g.FirstDownbeatSec, g.BarSec);
+        return g with { FirstDownbeatSec = first, DownbeatSec = first };
+    }
 
     internal static double Fold(double sec, double barSec)
     {
